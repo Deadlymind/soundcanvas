@@ -118,11 +118,29 @@ export type Look = {
   particles: boolean;
 };
 
+// An absent title follows the language. Even an empty edited title is explicit.
+export type Settings = Omit<Look, "title"> & { title?: string };
+export const demoStyle: Settings = {
+  theme: "Ultraviolet",
+  mode: "Orbit",
+  artist: "SoundCanvas",
+  particles: true,
+  amount: 113,
+  detail: 96,
+};
+
+function textDirection(text: string) {
+  const firstLetter = text.match(/\p{L}/u)?.[0] ?? "";
+  return /[\p{Script=Arabic}\p{Script=Hebrew}]/u.test(firstLetter)
+    ? "rtl"
+    : "ltr";
+}
+
 export function drawSpectrum(
   c: CanvasRenderingContext2D,
   w: number,
   h: number,
-  buffer: AudioBuffer,
+  buffer: Pick<AudioBuffer, "numberOfChannels" | "getChannelData" | "sampleRate">,
   t: number,
   s: Look,
 ) {
@@ -265,10 +283,14 @@ export function drawSpectrum(
   c.shadowColor = "#000a";
   c.shadowBlur = base * 0.008;
   c.fillStyle = "#fff";
-  c.font = "bold " + base * 0.05 + "px Arial, sans-serif";
+  c.direction = textDirection(s.title);
+  c.font = "bold " + base * 0.05 + 'px "Loadout Script", Arial, sans-serif';
   c.fillText(s.title, cx, h * 0.84, w * 0.85);
   c.fillStyle = a;
-  c.font = base * 0.02 + "px monospace";
-  c.letterSpacing = base * 0.009 + "px";
+  c.direction = textDirection(s.artist);
+  c.font = base * 0.02 + 'px "Loadout Script", monospace';
+  // Tracking can break joining and combining marks in Arabic and Indic names.
+  const joined = /[\p{Script=Arabic}\p{Script=Bengali}\p{Script=Devanagari}]/u;
+  c.letterSpacing = joined.test(s.artist) ? "0px" : base * 0.009 + "px";
   c.fillText(s.artist.toUpperCase(), cx, h * 0.899, w * 0.74);
 }

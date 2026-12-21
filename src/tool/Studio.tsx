@@ -1,4 +1,6 @@
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { t } from "@/i18n";
+import { useLocale } from "@/use-locale";
 import {
   Camera,
   Clapperboard,
@@ -7,7 +9,34 @@ import {
   Square,
   Download,
 } from "lucide-react";
-import { clamp, download, timecode, message } from "./media";
+import {
+  clamp,
+  download,
+  downloadFailure,
+  MediaIssue,
+  message,
+  paintPreview,
+  timecode,
+} from "./media";
+
+const recordingFailure = "Recording failed. Try 720p or another browser.";
+
+function describeIssue(issue: MediaIssue, lang: string) {
+  const values: Record<string, string> = {};
+  for (const [key, value] of Object.entries(issue.values)) {
+    values[key] = value.toLocaleString(lang);
+  }
+  return t(issue.message, values);
+}
+
+function secondsFormat(lang: string) {
+  return new Intl.NumberFormat(lang, {
+    style: "unit",
+    unit: "second",
+    unitDisplay: "long",
+    maximumFractionDigits: 2,
+  });
+}
 
 export type Ctx = CanvasRenderingContext2D;
 export type Draw = (
@@ -57,6 +86,13 @@ export function Slider({
   unit?: string;
   onChange: (value: number) => void;
 }) {
+  const lang = useLocale();
+  const display =
+    unit === "s"
+      ? secondsFormat(lang).format(value)
+      : unit === "%"
+        ? (value / 100).toLocaleString(lang, { style: "percent" })
+        : value.toLocaleString(lang) + unit;
   return (
     <div className="cut-slider">
       <span>
@@ -90,15 +126,13 @@ export function Slider({
             {unit}
           </span>
         ) : (
-          <output>
-            {value}
-            {unit}
-          </output>
+          <output translate="no">{display}</output>
         )}
       </span>
       <input
         type="range"
         aria-label={label}
+        aria-valuetext={display}
         value={value}
         min={min}
         max={max}
@@ -111,6 +145,7 @@ export function Slider({
 
 type Props = {
   slug: string;
+  lang: string;
   title: ReactNode;
   subtitle: string;
   name: string;
@@ -124,7 +159,7 @@ type Props = {
   audio?: AudioBuffer | null;
   audioStart?: number;
   audioLoop?: boolean;
-  error?: string;
+  error?: MediaIssue;
   dismissError?: () => void;
   seek?: { time: number };
   waiting?: boolean;
@@ -154,6 +189,7 @@ function recordingFormat(hasSound: boolean) {
 
 export function Studio({
   slug,
+  lang,
   title,
   subtitle,
   name,
@@ -179,29 +215,44 @@ export function Studio({
   const stop = useRef<((abort?: boolean) => void) | null>(null);
   const [mode, setMode] = useState<"ready" | "playing" | "exporting">("ready");
   const [time, setTime] = useState(0);
-  const [fault, setFault] = useState("");
+  const [fault, setFault] = useState<MediaIssue>();
   const [size, setSize] = useState(720);
   const exporting = mode === "exporting";
   const [x, y] = format.split(":").map(Number);
   const w = x > y ? (size * 16) / 9 : size;
   const h = x > y ? size : Math.round((size * y) / x / 2) * 2;
   const displayTime = clamp(time, 0, duration);
+  const issue = error ?? fault;
+  const seconds = useMemo(() => secondsFormat(lang), [lang]);
+  const percent = useMemo(
+    () => new Intl.NumberFormat(lang, { style: "percent" }),
+    [lang],
+  );
+  const playLabel = t(
+    exporting ? "Cancel export" : mode === "ready" ? "Play" : "Pause",
+  );
 
   useEffect(() => {
     if (mode === "exporting") return;
     const c = ref.current!.getContext("2d")!;
-    c.save();
-    try {
-      draw(c, w, h, displayTime, mode !== "ready");
-    } finally {
-      c.restore();
-    }
-  }, [draw, w, h, displayTime, mode]);
+    return paintPreview(() => {
+      c.save();
+      try {
+        draw(c, w, h, displayTime, mode !== "ready");
+      } finally {
+        c.restore();
+      }
+    });
+  }, [draw, w, h, displayTime, mode, lang]);
   useEffect(() => {
     const cancel = () => {
       if (document.hidden && stop.current) {
         stop.current(true);
-        setFault("Playback stopped. Keep this tab visible while recording.");
+        setFault(
+          new MediaIssue(
+            "Playback stopped. Keep this tab visible while recording.",
+          ),
+        );
       }
     };
     document.addEventListener("visibilitychange", cancel);
@@ -213,7 +264,7 @@ export function Studio({
   useEffect(() => {
     if (!seek) return;
     setTime(seek.time);
-    setFault("");
+    setFault(undefined);
   }, [seek]);
 
   async function run(record: boolean) {
@@ -221,7 +272,7 @@ export function Studio({
       stop.current(true);
       return;
     }
-    setFault("");
+    setFault(undefined);
     dismissError?.();
     let stream: MediaStream | undefined, rec: MediaRecorder | undefined;
     let ctx: AudioContext | undefined;
@@ -246,7 +297,7 @@ export function Studio({
         } catch {
           discard = true;
           cleanup();
-          setFault("Recording failed. Try 720p or another browser.");
+          setFault(new MediaIssue(recordingFailure));
         }
       } else cleanup();
       if (record) setTime(displayTime);
@@ -260,7 +311,7 @@ export function Studio({
       if (record) {
         const mime = recordingFormat(Boolean(audio));
         if (!mime || !canvas.captureStream)
-          throw Error(
+          throw new MediaIssue(
             "Video export needs canvas recording. Try a current Chrome, Edge, Firefox or Safari browser.",
           );
         stream = canvas.captureStream(30);
@@ -283,6 +334,10 @@ export function Studio({
           src.connect(ctx.destination);
         }
       }
+      if (record && document.fonts?.status === "loading") {
+        await document.fonts.ready;
+        if (ended) return;
+      }
       const c = canvas.getContext("2d")!;
       function render(t: number) {
         c.save();
@@ -298,7 +353,7 @@ export function Studio({
           !stream.getVideoTracks().length ||
           (audio && !stream.getAudioTracks().length)
         )
-          throw Error("Recording failed. Try 720p or another browser.");
+          throw new MediaIssue(recordingFailure);
         rec = new MediaRecorder(stream, {
           mimeType: recordingFormat(Boolean(audio)),
           videoBitsPerSecond: size === 720 ? 6000000 : 11000000,
@@ -309,12 +364,12 @@ export function Studio({
         rec.onerror = () => {
           discard = true;
           done(true);
-          setFault("Recording failed. Try 720p or another browser.");
+          setFault(new MediaIssue(recordingFailure));
         };
         rec.onstop = () => {
           if (!ended) {
             done(true);
-            setFault("Recording failed. Try 720p or another browser.");
+            setFault(new MediaIssue(recordingFailure));
             return;
           }
           cleanup();
@@ -326,7 +381,7 @@ export function Studio({
               name + (mime.includes("mp4") ? ".mp4" : ".webm"),
             );
           } catch (e) {
-            setFault(message(e));
+            setFault(message(e, downloadFailure));
           }
         };
         rec.start(1000);
@@ -342,7 +397,7 @@ export function Studio({
             render(Math.min(t, duration));
           } catch {
             done(true);
-            setFault("Recording failed. Try 720p or another browser.");
+            setFault(new MediaIssue(recordingFailure));
             return;
           }
         }
@@ -357,23 +412,48 @@ export function Studio({
     } catch (e) {
       if (ended) return;
       done(true);
-      setFault(message(e));
+      setFault(
+        message(
+          e,
+          record
+            ? recordingFailure
+            : "Could not play the audio. Try another file or browser.",
+        ),
+      );
     }
   }
 
-  function image() {
-    setFault("");
+  async function image() {
+    setFault(undefined);
+    dismissError?.();
     try {
-      ref.current?.toBlob((blob) => {
+      let canvas = ref.current;
+      if (!canvas) return;
+      if (document.fonts?.status === "loading") {
+        // Playback or the language can change while the font loads. Render
+        // the frame requested at click time without touching the live canvas.
+        await document.fonts.ready;
+        canvas = document.createElement("canvas");
+        canvas.lang = lang;
+        canvas.width = w;
+        canvas.height = h;
+        const c = canvas.getContext("2d");
+        if (!c) throw new Error();
+        draw(c, w, h, displayTime, mode === "playing");
+      }
+      canvas.toBlob((blob) => {
+        if (!blob?.size) {
+          setFault(new MediaIssue("Could not capture the image."));
+          return;
+        }
         try {
-          if (!blob?.size) throw Error();
           download(blob, name + ".png");
-        } catch {
-          setFault("Could not capture the image.");
+        } catch (e) {
+          setFault(message(e, downloadFailure));
         }
       }, "image/png");
     } catch {
-      setFault("Could not capture the image.");
+      setFault(new MediaIssue("Could not capture the image."));
     }
   }
 
@@ -388,13 +468,13 @@ export function Studio({
           {actions}
         </fieldset>
       </div>
-      {(fault || error) && (
+      {issue && (
         <div className="cut-error" role="alert">
-          {error || fault}
+          <span translate="no">{describeIssue(issue, lang)}</span>
           <button
             type="button"
             onClick={() => {
-              setFault("");
+              setFault(undefined);
               dismissError?.();
             }}
           >
@@ -406,9 +486,9 @@ export function Studio({
         <section className="cut-main">
           <div className="cut-player">
             <div className="cut-bar">
-              <span className="cut-badge">
+              <span className="cut-badge" translate="no">
                 <i />
-                {exporting ? "Recording" : badge}
+                {t(exporting ? "Recording" : badge)}
               </span>
               <div className="cut-row">
                 <span className="cut-dims">
@@ -446,7 +526,9 @@ export function Studio({
                   ref={ref}
                   width={w}
                   height={h}
-                  aria-label={name + " video preview"}
+                  lang={lang}
+                  translate="no"
+                  aria-label={t(name + " video preview")}
                   style={{
                     touchAction: drag ? "none" : "auto",
                     cursor: drag ? "move" : "default",
@@ -479,20 +561,9 @@ export function Studio({
                 type="button"
                 className="cut-icon cut-play"
                 disabled={waiting}
-                title={
-                  exporting
-                    ? "Cancel export"
-                    : mode === "ready"
-                      ? "Play"
-                      : "Pause"
-                }
-                aria-label={
-                  exporting
-                    ? "Cancel export"
-                    : mode === "ready"
-                      ? "Play"
-                      : "Pause"
-                }
+                translate="no"
+                title={playLabel}
+                aria-label={playLabel}
                 onClick={() => void run(false)}
               >
                 {exporting ? (
@@ -507,6 +578,7 @@ export function Studio({
               <input
                 type="range"
                 aria-label="Seek preview"
+                aria-valuetext={seconds.format(displayTime)}
                 min={0}
                 max={duration}
                 step={0.01}
@@ -527,7 +599,13 @@ export function Studio({
                 {exporting ? (
                   <>
                     <Square size={15} />
-                    Cancel {Math.floor((100 * displayTime) / duration)}%
+                    <span translate="no">
+                      {t("Cancel {progress}", {
+                        progress: percent.format(
+                          Math.floor((100 * displayTime) / duration) / 100,
+                        ),
+                      })}
+                    </span>
                   </>
                 ) : (
                   <>
@@ -540,11 +618,15 @@ export function Studio({
           </div>
           <p className="cut-hint" role="status">
             <Clapperboard size={14} />{" "}
-            {waiting
-              ? "Reading your file…"
-              : exporting
-                ? "Keep this tab visible until your video downloads."
-                : "Video records in real time as WebM or MP4, depending on your browser. The camera button saves a PNG."}
+            <span translate="no">
+              {t(
+                waiting
+                  ? "Reading your file…"
+                  : exporting
+                    ? "Keep this tab visible until your video downloads."
+                    : "Video records in real time as WebM or MP4, depending on your browser. The camera button saves a PNG.",
+              )}
+            </span>
           </p>
           {timeline && (
             <fieldset className="cut-timeline" disabled={exporting || waiting}>

@@ -349,6 +349,12 @@ html.dark .cut-studio {
   color: var(--accent);
   direction: ltr;
 }
+html:is([lang="ar"], [lang="ur"], [lang="hi"], [lang="bn"])
+  .cut-studio :is(.cut-badge, .cut-slider output) {
+  font-family: "Loadout Script", var(--mono);
+  letter-spacing: normal;
+  line-height: 1.6;
+}
 .cut-studio .cut-slider > span > span {
   display: inline-flex;
   gap: 5px;

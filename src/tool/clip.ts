@@ -1,4 +1,4 @@
-import { clamp } from "./media";
+import { clamp, MediaIssue } from "./media";
 
 type Samples = Pick<
   AudioBuffer,
@@ -35,7 +35,9 @@ export function waveFile(audio: Samples, start: number, duration: number) {
   const align = pcm.length * 2;
   const size = (to - from) * align;
   if (!size || !Number.isFinite(size))
-    throw Error("The browser returned an empty file. Try another format.");
+    throw new MediaIssue(
+      "The browser returned an empty file. Try another format.",
+    );
   const bytes = new ArrayBuffer(44 + size);
   const view = new DataView(bytes);
   view.setUint32(0, 0x52494646); // RIFF

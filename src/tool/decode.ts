@@ -1,22 +1,30 @@
+import { MediaIssue } from "./media";
+
 export async function decode(file: File, limit: number) {
   if (file.size > 65 * 1024 * 1024)
-    throw Error("Choose a file smaller than 65 MB.");
-  if (!file.size) throw Error("The browser could not process that file.");
+    throw new MediaIssue("Choose a file smaller than 65 MB.");
+  if (!file.size)
+    throw new MediaIssue("The browser could not process that file.");
   if (typeof AudioContext === "undefined")
-    throw Error("Audio previews require Web Audio. Try a modern browser.");
+    throw new MediaIssue(
+      "Audio previews require Web Audio. Try a modern browser.",
+    );
   const ctx = new AudioContext({ sampleRate: 48000 });
   try {
     const data = await ctx
       .decodeAudioData(await file.arrayBuffer())
       .catch(() => {
-        throw Error("The browser could not process that file.");
+        throw new MediaIssue("The browser could not process that file.");
       });
     if (
       !Number.isFinite(data.duration) ||
       data.duration > limit ||
       data.duration < 0.1
     )
-      throw Error("Choose audio between 0.1 and " + limit + " seconds long.");
+      throw new MediaIssue(
+        "Choose audio between {min} and {max} seconds long.",
+        { min: 0.1, max: limit },
+      );
     if (data.numberOfChannels > 2) {
       // Match the stereo mix heard through the recorder and avoid dropping surround channels.
       const mix = new OfflineAudioContext(2, data.length, data.sampleRate);

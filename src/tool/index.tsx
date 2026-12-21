@@ -1,28 +1,28 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AudioLines, Download, Music2, RotateCcw } from "lucide-react";
+import { t } from "@/i18n";
+import { useLocale } from "@/use-locale";
 import { Studio, Formats, Slider, type Format } from "./Studio";
-import { download, message, timecode } from "./media";
+import {
+  download,
+  downloadFailure,
+  MediaIssue,
+  message,
+  timecode,
+} from "./media";
 import { decode } from "./decode";
 import { overview, waveFile } from "./clip";
 import {
+  demoStyle,
   drawSpectrum,
   originalBeat,
   palettes,
   modes,
-  type Look,
+  type Settings,
 } from "./spectrum";
 import "./studio.css";
 
-const initial: Look = {
-  theme: "Ultraviolet",
-  mode: "Orbit",
-  title: "After midnight",
-  artist: "SoundCanvas",
-  particles: true,
-  amount: 113,
-  detail: 96,
-};
 function example() {
   const a = new AudioBuffer({
     sampleRate: 24000,
@@ -35,13 +35,15 @@ function example() {
 const hundredths = (t: number) => Math.round(t * 100) / 100;
 
 export default function SoundCanvas() {
+  const lang = useLocale();
   const audioInput = useRef<HTMLInputElement>(null);
   const [audio, setAudio] = useState<AudioBuffer | null>(null);
-  const [look, setLook] = useState(initial);
+  const [settings, setSettings] = useState(demoStyle);
+  const look = { ...settings, title: settings.title ?? t("After midnight") };
   const [format, setFormat] = useState<Format>("16:9");
   const [name, setName] = useState("");
   const [waiting, setWaiting] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<MediaIssue>();
   const [start, setStart] = useState(0);
   const [len, setLen] = useState(16);
   const [seek, setSeek] = useState({ time: 0 });
@@ -51,7 +53,9 @@ export default function SoundCanvas() {
       try {
         setAudio(example());
       } catch {
-        setError("Audio previews require Web Audio. Try a modern browser.");
+        setError(
+          new MediaIssue("Audio previews require Web Audio. Try a modern browser."),
+        );
       }
     });
     return () => cancelAnimationFrame(id);
@@ -71,8 +75,8 @@ export default function SoundCanvas() {
         .join(""),
     [audio],
   );
-  function update(opts: Partial<Look>) {
-    setLook((prior) => ({ ...prior, ...opts }));
+  function update(opts: Partial<Settings>) {
+    setSettings((prior) => ({ ...prior, ...opts }));
   }
   function clip(s: number, l: number) {
     setStart(s);
@@ -82,7 +86,7 @@ export default function SoundCanvas() {
   async function load(file?: File) {
     if (!file) return;
     setWaiting(true);
-    setError("");
+    setError(undefined);
     try {
       const next = await decode(file, 600);
       setAudio(next);
@@ -105,39 +109,40 @@ export default function SoundCanvas() {
   function reset() {
     setAudio(example());
     setName("");
-    setLook(initial);
+    setSettings(demoStyle);
     setStart(0);
     setLen(16);
     setFormat("16:9");
     setSeek({ time: 0 });
-    setError("");
+    setError(undefined);
   }
   function saveAudio() {
     if (!audio) return;
-    setError("");
+    setError(undefined);
     try {
       download(waveFile(audio, start, selected), "soundcanvas.wav");
     } catch (e) {
-      setError(message(e));
+      setError(message(e, downloadFailure));
     }
   }
   return (
     <Studio
       slug="soundcanvas"
+      lang={lang}
       title="Music visualizer"
       subtitle="Turn your sound into moving artwork. Export a clip with its original audio."
       name="soundcanvas"
       badge={name ? "Your track" : "Original demo"}
       duration={selected}
       error={error}
-      dismissError={() => setError("")}
+      dismissError={() => setError(undefined)}
       waiting={waiting || !audio}
       format={format}
       audio={audio}
       audioStart={start}
       seek={seek}
-      draw={(c, w, h, t) => {
-        if (audio) drawSpectrum(c, w, h, audio, start + t, look);
+      draw={(c, w, h, time) => {
+        if (audio) drawSpectrum(c, w, h, audio, start + time, look);
       }}
       actions={
         <>
@@ -170,10 +175,12 @@ export default function SoundCanvas() {
           <div className="cut-row">
             <AudioLines size={19} />
             <strong
+              dir="auto"
+              translate="no"
               data-user-content={name ? "" : undefined}
               style={{ overflowWrap: "anywhere" }}
             >
-              {name || "After midnight · Demo"}
+              {name || t("After midnight · Demo")}
             </strong>
             <span className="cut-mono">{timecode(total)}</span>
           </div>
@@ -233,7 +240,7 @@ export default function SoundCanvas() {
             </button>
             <button type="button" className="cut-action" onClick={saveAudio}>
               <Download size={16} />
-              <span>Audio</span> WAV
+              <span translate="no">{t("Audio WAV")}</span>
             </button>
             <span className="cut-small">
               Audio up to 65 MB and 10 minutes. Export clips up to 3 minutes.
@@ -258,7 +265,7 @@ export default function SoundCanvas() {
               ))}
             </div>
             <div className="cut-swatches">
-              {(Object.keys(palettes) as Look["theme"][]).map((theme) => (
+              {(Object.keys(palettes) as Settings["theme"][]).map((theme) => (
                 <button
                   type="button"
                   key={theme}
@@ -274,8 +281,8 @@ export default function SoundCanvas() {
                   onClick={() => update({ theme, colors: undefined })}
                 />
               ))}
-              <span className="cut-small">
-                {look.theme}
+              <span className="cut-small" translate="no">
+                {t(look.theme)}
                 {look.colors ? " *" : ""}
               </span>
             </div>
@@ -327,6 +334,7 @@ export default function SoundCanvas() {
               Track title
               <input
                 className="cut-input"
+                dir="auto"
                 maxLength={52}
                 value={look.title}
                 onChange={(e) => update({ title: e.target.value })}
@@ -336,6 +344,7 @@ export default function SoundCanvas() {
               Artist
               <input
                 className="cut-input"
+                dir="auto"
                 maxLength={48}
                 value={look.artist}
                 onChange={(e) => update({ artist: e.target.value })}
