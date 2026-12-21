@@ -46,8 +46,13 @@ export function bands(
   t: number,
   amount: number,
   count = 90,
+  right?: Float32Array,
 ) {
   const freq = fft(pcm, t * rate);
+  if (right) {
+    const other = fft(right, t * rate);
+    for (let i = 0; i < freq.length; i++) freq[i] = Math.max(freq[i], other[i]);
+  }
   const end = Math.min(15500, rate / 2);
   const boundary = (i: number) =>
     Math.max(1, Math.floor((42 * (end / 42) ** (i / count) * length) / rate));
@@ -104,6 +109,7 @@ export const palettes = {
 export const modes = ["Orbit", "Mirage", "Columns", "Scope"] as const;
 export type Look = {
   theme: keyof typeof palettes;
+  colors?: string[];
   mode: (typeof modes)[number];
   detail: number;
   amount: number;
@@ -120,9 +126,18 @@ export function drawSpectrum(
   t: number,
   s: Look,
 ) {
-  const [bg, a, b, d] = palettes[s.theme];
+  const [bg, a, b, d] = s.colors ?? palettes[s.theme];
   const data = buffer.getChannelData(0);
-  const vals = bands(data, buffer.sampleRate, t, s.amount / 100, s.detail);
+  const right =
+    buffer.numberOfChannels > 1 ? buffer.getChannelData(1) : undefined;
+  const vals = bands(
+    data,
+    buffer.sampleRate,
+    t,
+    s.amount / 100,
+    s.detail,
+    right,
+  );
   const base = Math.min(w, h);
   const pulse = vals.slice(0, 10).reduce((a, v) => a + v, 0) / 10;
   const cx = w / 2,
@@ -229,32 +244,31 @@ export function drawSpectrum(
       c.fill();
     }
   } else {
-    c.beginPath();
     const n = 16 * s.detail;
-    for (let i = 0; i < n; i++) {
-      const v =
-        data[Math.round(t * buffer.sampleRate) + i - Math.floor(n * 0.5)] || 0;
-      c.lineTo(
-        w * (0.065 + (i / n) * 0.87),
-        cy + clamp((v * s.amount) / 100, -1, 1) * base * 0.31,
-      );
-    }
     c.lineWidth = 0.003 * base;
     c.shadowBlur = base * 0.024;
     c.shadowColor = a;
-    c.stroke();
+    for (const channel of right ? [data, right] : [data]) {
+      c.beginPath();
+      for (let i = 0; i < n; i++) {
+        const v = channel[Math.round(t * buffer.sampleRate) + i - n / 2] || 0;
+        c.lineTo(
+          w * (0.065 + (i / n) * 0.87),
+          cy + clamp((v * s.amount) / 100, -1, 1) * base * 0.31,
+        );
+      }
+      c.stroke();
+    }
     c.shadowBlur = 0;
   }
   c.textAlign = "center";
+  c.shadowColor = "#000a";
+  c.shadowBlur = base * 0.008;
   c.fillStyle = "#fff";
   c.font = "bold " + base * 0.05 + "px Arial, sans-serif";
   c.fillText(s.title, cx, h * 0.84, w * 0.85);
   c.fillStyle = a;
   c.font = base * 0.02 + "px monospace";
-  c.fillText(
-    s.artist.toUpperCase().split("").join(" "),
-    cx,
-    h * 0.899,
-    w * 0.74,
-  );
+  c.letterSpacing = base * 0.009 + "px";
+  c.fillText(s.artist.toUpperCase(), cx, h * 0.899, w * 0.74);
 }

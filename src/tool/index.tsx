@@ -1,9 +1,10 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
-import { AudioLines, Music2, RotateCcw } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { AudioLines, Download, Music2, RotateCcw } from "lucide-react";
 import { Studio, Formats, Slider, type Format } from "./Studio";
-import { message, timecode } from "./media";
+import { download, message, timecode } from "./media";
 import { decode } from "./decode";
+import { overview, waveFile } from "./clip";
 import {
   drawSpectrum,
   originalBeat,
@@ -31,7 +32,7 @@ function example() {
   a.getChannelData(0).set(originalBeat(24000, 16));
   return a;
 }
-const tenths = (t: number) => Math.floor(t * 10) / 10;
+const hundredths = (t: number) => Math.round(t * 100) / 100;
 
 export default function SoundCanvas() {
   const audioInput = useRef<HTMLInputElement>(null);
@@ -55,14 +56,27 @@ export default function SoundCanvas() {
     });
     return () => cancelAnimationFrame(id);
   }, []);
-  const total = tenths(audio?.duration || 16);
-  const maxLen = tenths(Math.min(180, Math.round((total - start) * 10) / 10));
+  const total = audio?.duration || 16;
+  const maxLen = Math.min(180, total - start);
+  const selected = Math.min(len, maxLen);
+  const colors = look.colors ?? palettes[look.theme];
+  const wave = useMemo(
+    () =>
+      audio &&
+      overview(audio)
+        .map((v, i) => {
+          const h = Math.max(1, Math.round(46 * Math.sqrt(v)));
+          return "M" + (i * 4 + 2) + " " + (48 - h) + "v" + 2 * h;
+        })
+        .join(""),
+    [audio],
+  );
   function update(opts: Partial<Look>) {
-    setLook({ ...look, ...opts });
+    setLook((prior) => ({ ...prior, ...opts }));
   }
   function clip(s: number, l: number) {
     setStart(s);
-    setLen(Math.min(l, Math.round((total - s) * 10) / 10));
+    setLen(l);
     setSeek({ time: 0 });
   }
   async function load(file?: File) {
@@ -74,10 +88,12 @@ export default function SoundCanvas() {
       setAudio(next);
       setName(file.name);
       update({
-        title: file.name.replace(/\.[^.]+$/, "").slice(0, 52),
+        title: Array.from(file.name.replace(/\.[^.]+$/, ""))
+          .slice(0, 52)
+          .join(""),
         artist: "",
       });
-      setLen(Math.min(30, tenths(next.duration)));
+      setLen(Math.min(30, next.duration));
       setStart(0);
       setSeek({ time: 0 });
     } catch (e) {
@@ -96,6 +112,15 @@ export default function SoundCanvas() {
     setSeek({ time: 0 });
     setError("");
   }
+  function saveAudio() {
+    if (!audio) return;
+    setError("");
+    try {
+      download(waveFile(audio, start, selected), "soundcanvas.wav");
+    } catch (e) {
+      setError(message(e));
+    }
+  }
   return (
     <Studio
       slug="soundcanvas"
@@ -103,8 +128,9 @@ export default function SoundCanvas() {
       subtitle="Turn your sound into moving artwork. Export a clip with its original audio."
       name="soundcanvas"
       badge={name ? "Your track" : "Original demo"}
-      duration={len}
+      duration={selected}
       error={error}
+      dismissError={() => setError("")}
       waiting={waiting || !audio}
       format={format}
       audio={audio}
@@ -143,17 +169,45 @@ export default function SoundCanvas() {
         <div className="cut-group">
           <div className="cut-row">
             <AudioLines size={19} />
-            <strong style={{ overflowWrap: "anywhere" }}>
+            <strong
+              data-user-content={name ? "" : undefined}
+              style={{ overflowWrap: "anywhere" }}
+            >
               {name || "After midnight · Demo"}
             </strong>
             <span className="cut-mono">{timecode(total)}</span>
           </div>
+          <svg
+            className="cut-wave"
+            aria-hidden="true"
+            width="100%"
+            height="48"
+            viewBox="0 0 1024 96"
+            preserveAspectRatio="none"
+          >
+            <path
+              d={wave || ""}
+              stroke="currentColor"
+              strokeWidth="2.5"
+              opacity="0.58"
+            />
+            <rect
+              x={(1024 * start) / total}
+              width={Math.max(1, (1024 * selected) / total)}
+              y="1"
+              height="94"
+              fill="var(--accent)"
+              fillOpacity=".19"
+              stroke="var(--accent)"
+              strokeWidth="2"
+            />
+          </svg>
           <div className="cut-pair">
             <Slider
               label="Start"
               value={start}
-              max={Math.max(0, Math.round((total - 0.1) * 10) / 10)}
-              step={0.1}
+              max={Math.max(0, Math.floor(total * 100 + 1e-6) - 10) / 100}
+              step={0.01}
               unit="s"
               onChange={(v) => clip(v, len)}
             />
@@ -161,10 +215,12 @@ export default function SoundCanvas() {
               label="Clip length"
               unit="s"
               min={0.1}
-              value={len}
-              max={maxLen}
-              step={0.1}
-              onChange={(v) => clip(start, v)}
+              value={hundredths(selected)}
+              max={hundredths(maxLen)}
+              step={0.01}
+              onChange={(v) =>
+                clip(start, v === hundredths(maxLen) ? maxLen : v)
+              }
             />
           </div>
           <div className="cut-row">
@@ -174,6 +230,10 @@ export default function SoundCanvas() {
               onClick={() => clip(0, Math.min(180, total))}
             >
               {total > 180 ? "First 3 minutes" : "Use full track"}
+            </button>
+            <button type="button" className="cut-action" onClick={saveAudio}>
+              <Download size={16} />
+              <span>Audio</span> WAV
             </button>
             <span className="cut-small">
               Audio up to 65 MB and 10 minutes. Export clips up to 3 minutes.
@@ -204,17 +264,37 @@ export default function SoundCanvas() {
                   key={theme}
                   title={theme}
                   aria-label={theme}
-                  aria-pressed={theme === look.theme}
+                  aria-pressed={!look.colors && theme === look.theme}
                   style={{
                     background:
                       "linear-gradient(135deg," +
                       palettes[theme].slice(1).join(",") +
                       ")",
                   }}
-                  onClick={() => update({ theme })}
+                  onClick={() => update({ theme, colors: undefined })}
                 />
               ))}
-              <span className="cut-small">{look.theme}</span>
+              <span className="cut-small">
+                {look.theme}
+                {look.colors ? " *" : ""}
+              </span>
+            </div>
+            <div className="cut-swatches">
+              {colors.map((color, i) => (
+                <input
+                  key={i}
+                  type="color"
+                  value={color}
+                  aria-label={"RGB " + (i + 1)}
+                  title={color}
+                  onChange={(e) => {
+                    const next = colors.slice();
+                    next[i] = e.currentTarget.value;
+                    update({ colors: next });
+                  }}
+                />
+              ))}
+              <span className="cut-small">RGB</span>
             </div>
             <Slider
               label="Sensitivity"

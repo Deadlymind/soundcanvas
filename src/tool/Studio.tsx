@@ -58,23 +58,54 @@ export function Slider({
   onChange: (value: number) => void;
 }) {
   return (
-    <label className="cut-slider">
+    <div className="cut-slider">
       <span>
         {label}{" "}
-        <output>
-          {value}
-          {unit}
-        </output>
+        {unit === "s" ? (
+          <span>
+            <input
+              key={value}
+              className="cut-number"
+              type="number"
+              inputMode="decimal"
+              aria-label={label}
+              defaultValue={value}
+              min={min}
+              max={max}
+              step={step}
+              onBlur={(e) => {
+                const raw = e.currentTarget.valueAsNumber;
+                const next = Number.isFinite(raw)
+                  ? clamp(Math.round(raw * 100) / 100, min, max)
+                  : value;
+                e.currentTarget.value = String(next);
+                if (next !== value) onChange(next);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Escape") e.currentTarget.value = String(value);
+                if (e.key === "Enter" || e.key === "Escape")
+                  e.currentTarget.blur();
+              }}
+            />{" "}
+            {unit}
+          </span>
+        ) : (
+          <output>
+            {value}
+            {unit}
+          </output>
+        )}
       </span>
       <input
         type="range"
+        aria-label={label}
         value={value}
         min={min}
         max={max}
         step={step}
         onChange={(e) => onChange(+e.target.value)}
       />
-    </label>
+    </div>
   );
 }
 
@@ -94,6 +125,7 @@ type Props = {
   audioStart?: number;
   audioLoop?: boolean;
   error?: string;
+  dismissError?: () => void;
   seek?: { time: number };
   waiting?: boolean;
   beforePreview?: ReactNode;
@@ -136,6 +168,7 @@ export function Studio({
   audioStart = 0,
   audioLoop = false,
   error,
+  dismissError,
   seek,
   waiting,
   beforePreview,
@@ -155,6 +188,7 @@ export function Studio({
   const displayTime = clamp(time, 0, duration);
 
   useEffect(() => {
+    if (mode === "exporting") return;
     const c = ref.current!.getContext("2d")!;
     c.save();
     try {
@@ -175,11 +209,11 @@ export function Studio({
       document.removeEventListener("visibilitychange", cancel);
       stop.current?.(true);
     };
-  }, [duration, seek, audio, audioStart, format, draw]);
+  }, [duration, seek, audio, audioStart, waiting]);
   useEffect(() => {
     if (!seek) return;
-    const frame = requestAnimationFrame(() => setTime(seek.time));
-    return () => cancelAnimationFrame(frame);
+    setTime(seek.time);
+    setFault("");
   }, [seek]);
 
   async function run(record: boolean) {
@@ -188,6 +222,7 @@ export function Studio({
       return;
     }
     setFault("");
+    dismissError?.();
     let stream: MediaStream | undefined, rec: MediaRecorder | undefined;
     let ctx: AudioContext | undefined;
     let frame = 0,
@@ -205,8 +240,16 @@ export function Studio({
       ended = true;
       stop.current = null;
       cancelAnimationFrame(frame);
-      if (rec && rec.state !== "inactive") rec.stop();
-      else cleanup();
+      if (rec && rec.state !== "inactive") {
+        try {
+          rec.stop();
+        } catch {
+          discard = true;
+          cleanup();
+          setFault("Recording failed. Try 720p or another browser.");
+        }
+      } else cleanup();
+      if (record) setTime(displayTime);
       setMode("ready");
     }
     stop.current = done;
@@ -240,7 +283,22 @@ export function Studio({
           src.connect(ctx.destination);
         }
       }
+      const c = canvas.getContext("2d")!;
+      function render(t: number) {
+        c.save();
+        try {
+          draw(c, w, h, t, true);
+        } finally {
+          c.restore();
+        }
+      }
+      render(startAt);
       if (stream) {
+        if (
+          !stream.getVideoTracks().length ||
+          (audio && !stream.getAudioTracks().length)
+        )
+          throw Error("Recording failed. Try 720p or another browser.");
         rec = new MediaRecorder(stream, {
           mimeType: recordingFormat(Boolean(audio)),
           videoBitsPerSecond: size === 720 ? 6000000 : 11000000,
@@ -254,6 +312,11 @@ export function Studio({
           setFault("Recording failed. Try 720p or another browser.");
         };
         rec.onstop = () => {
+          if (!ended) {
+            done(true);
+            setFault("Recording failed. Try 720p or another browser.");
+            return;
+          }
           cleanup();
           if (discard) return;
           try {
@@ -266,20 +329,23 @@ export function Studio({
             setFault(message(e));
           }
         };
-        rec.start();
+        rec.start(1000);
       }
-      const c = canvas.getContext("2d")!;
-      c.save();
-      try {
-        draw(c, w, h, startAt, true);
-      } finally {
-        c.restore();
-      }
-      src?.start(0, audioStart + startAt);
-      const began = performance.now();
+      const began = ctx?.currentTime ?? performance.now() / 1000;
+      src?.start(began, audioStart + startAt, duration - startAt);
       function tick(now: number) {
         if (ended) return;
-        const t = startAt + Math.max(0, (now - began) / 1000);
+        const t =
+          startAt + Math.max(0, (ctx?.currentTime ?? now / 1000) - began);
+        if (record) {
+          try {
+            render(Math.min(t, duration));
+          } catch {
+            done(true);
+            setFault("Recording failed. Try 720p or another browser.");
+            return;
+          }
+        }
         setTime(Math.min(duration, t));
         if (t >= duration) {
           done();
@@ -289,16 +355,26 @@ export function Studio({
       }
       frame = requestAnimationFrame(tick);
     } catch (e) {
+      if (ended) return;
       done(true);
       setFault(message(e));
     }
   }
 
   function image() {
-    ref.current?.toBlob((blob) => {
-      if (blob) download(blob, name + ".png");
-      else setFault("Could not capture the image.");
-    }, "image/png");
+    setFault("");
+    try {
+      ref.current?.toBlob((blob) => {
+        try {
+          if (!blob?.size) throw Error();
+          download(blob, name + ".png");
+        } catch {
+          setFault("Could not capture the image.");
+        }
+      }, "image/png");
+    } catch {
+      setFault("Could not capture the image.");
+    }
   }
 
   return (
@@ -314,8 +390,14 @@ export function Studio({
       </div>
       {(fault || error) && (
         <div className="cut-error" role="alert">
-          {fault || error}
-          <button type="button" onClick={() => setFault("")} hidden={!fault}>
+          {error || fault}
+          <button
+            type="button"
+            onClick={() => {
+              setFault("");
+              dismissError?.();
+            }}
+          >
             Dismiss
           </button>
         </div>
