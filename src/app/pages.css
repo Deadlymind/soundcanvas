@@ -71,9 +71,11 @@
   font: 650 20px/1.2 var(--show);
   letter-spacing: calc(-0.03em * var(--tight));
 }
-.bill a:hover strong {
-  text-decoration: underline;
-  text-underline-offset: 0.18em;
+@media (hover: hover) {
+  .bill a:hover strong {
+    text-decoration: underline;
+    text-underline-offset: 0.18em;
+  }
 }
 .bill span {
   display: block;
@@ -128,8 +130,10 @@
 .ask details[open] summary::after {
   background: var(--coral);
 }
-.ask summary:hover::after {
-  background: var(--lemon);
+@media (hover: hover) {
+  .ask summary:hover::after {
+    background: var(--lemon);
+  }
 }
 .ask details p {
   max-width: 64ch;

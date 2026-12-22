@@ -96,12 +96,12 @@ export function Timeline({ zoomer }: { zoomer: React.Ref<Zoom> }) {
     area.addEventListener("pointercancel", drop);
   };
 
-  const nudge = (event: KeyboardEvent, act: (by: number) => void) => {
+  const nudge = (event: KeyboardEvent, act: (by: number) => void, [step, leap] = [0.1, 1]) => {
     const way = event.key === "ArrowRight" || event.key === "ArrowUp" ? 1 : event.key === "ArrowLeft" || event.key === "ArrowDown" ? -1 : 0;
     if (!way || event.ctrlKey || event.metaKey) return;
     event.preventDefault();
     event.stopPropagation();
-    act(way * (event.shiftKey ? 1 : 0.1));
+    act(way * (event.shiftKey ? leap : step));
   };
   const grip = (side: "start" | "end") => {
     const value = clip[side];
@@ -181,11 +181,7 @@ export function Timeline({ zoomer }: { zoomer: React.Ref<Zoom> }) {
           aria-label={t("Place in the song")}
           aria-valuetext={clock(0)}
           onChange={(event) => player.seek(Number(event.currentTarget.value))}
-          onKeyDown={(event) =>
-            nudge(event, (by) => {
-              player.seek(player.time + by * 10);
-            })
-          }
+          onKeyDown={(event) => nudge(event, (by) => player.seek(player.time + by), [1, 5])}
         />
         {grip("start")}
         {grip("end")}

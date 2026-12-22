@@ -30,7 +30,8 @@ export const pictureKey = "soundcanvas-picture";
 export const looksKey = "soundcanvas-looks";
 /** Where a second tab has other work, the kit puts one of the two drafts aside. */
 export const draftNames = [draftName, asideOf(draftName)] as const;
-export const everyKey = [...draftNames, songKey, pictureKey, looksKey] as const;
+/** Everything that is kept. Together with the draft goes the one that was put aside. */
+export const storedKeys = [draftName, songKey, pictureKey, looksKey] as const;
 /** The last choices of the export window. They are small, so they lie in the local storage. */
 export const exportKey = "soundcanvas-export";
 export const draftVersion = 1;

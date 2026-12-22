@@ -78,6 +78,7 @@
 }
 html {
   -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: rgb(255 228 92 / 0.3);
   scroll-padding-top: 24px;
   background: var(--deep);
 }
@@ -159,7 +160,7 @@ main:focus {
   white-space: nowrap;
 }
 
-/* Buttons are lamps: coral when they wait, lemon when the hand is on them. */
+/* Buttons are lamps: coral when they wait, lemon when the hand is on them, white when they are pressed. */
 .button {
   display: inline-flex;
   align-items: center;
@@ -178,8 +179,10 @@ main:focus {
   text-decoration: none;
   transition: background-color 0.15s;
 }
-.button:hover:not(:disabled) {
-  background: var(--lemon);
+@media (hover: hover) {
+  .button:hover:not(:disabled) {
+    background: var(--lemon);
+  }
 }
 .button:disabled {
   background: var(--line);
@@ -193,10 +196,12 @@ main:focus {
   color: inherit;
   box-shadow: inset 0 0 0 1.5px currentColor;
 }
-.button-quiet:hover:not(:disabled) {
-  background: var(--lemon);
-  color: var(--night);
-  box-shadow: none;
+@media (hover: hover) {
+  .button-quiet:hover:not(:disabled) {
+    background: var(--lemon);
+    color: var(--night);
+    box-shadow: none;
+  }
 }
 .button-quiet:disabled {
   background: transparent;
@@ -206,9 +211,11 @@ main:focus {
   background: var(--night);
   color: #ffffff;
 }
-.button-dark:hover:not(:disabled) {
-  background: #ffffff;
-  color: var(--night);
+@media (hover: hover) {
+  .button-dark:hover:not(:disabled) {
+    background: #ffffff;
+    color: var(--night);
+  }
 }
 .knob {
   display: inline-grid;
@@ -223,8 +230,10 @@ main:focus {
   color: inherit;
   transition: background-color 0.15s;
 }
-.knob:hover:not(:disabled) {
-  background: color-mix(in srgb, currentColor 16%, transparent);
+@media (hover: hover) {
+  .knob:hover:not(:disabled) {
+    background: color-mix(in srgb, currentColor 16%, transparent);
+  }
 }
 .knob:disabled {
   opacity: 0.4;
@@ -237,8 +246,19 @@ main:focus {
   background: var(--lemon);
   color: var(--night);
 }
-.knob-lit:hover:not(:disabled) {
-  background: var(--coral);
+@media (hover: hover) {
+  .knob-lit:hover:not(:disabled) {
+    background: var(--coral);
+  }
+}
+/* The light comes on at once and fades when it is let go. */
+:is(.button, .knob):active:not(:disabled) {
+  background: #ffffff;
+  color: var(--night);
+  transition-duration: 0s;
+}
+:is(.button, .knob) {
+  -webkit-tap-highlight-color: transparent;
 }
 
 /* A slider is a rail with a lamp on it. */
@@ -342,15 +362,19 @@ input[type="range"]:disabled {
 .top nav a {
   line-height: 1.2;
 }
-.top-pages a:hover {
-  color: var(--night);
-  background: var(--lemon);
+@media (hover: hover) {
+  .top-pages a:hover {
+    color: var(--night);
+    background: var(--lemon);
+  }
 }
 .top-pages a[aria-current] {
   color: var(--lemon);
 }
-.top-pages a[aria-current]:hover {
-  color: var(--night);
+@media (hover: hover) {
+  .top-pages a[aria-current]:hover {
+    color: var(--night);
+  }
 }
 .top-tools {
   display: flex;
@@ -363,8 +387,10 @@ input[type="range"]:disabled {
   min-width: 44px;
   border-radius: 999px;
 }
-.top-tools :is(.ld-lang, .k-loadout):hover {
-  background: color-mix(in srgb, currentColor 16%, transparent);
+@media (hover: hover) {
+  .top-tools :is(.ld-lang, .k-loadout):hover {
+    background: color-mix(in srgb, currentColor 16%, transparent);
+  }
 }
 .top-tools .ld-lang {
   font: 600 14px/1 var(--text);
@@ -401,9 +427,11 @@ header.top .top-sheet a {
   font-size: 17px;
   text-decoration: none;
 }
-.top-sheet a:hover {
-  background: var(--lemon);
-  color: var(--night);
+@media (hover: hover) {
+  .top-sheet a:hover {
+    background: var(--lemon);
+    color: var(--night);
+  }
 }
 .top-sheet a[aria-current] {
   box-shadow: inset 4px 0 0 var(--coral);
@@ -439,9 +467,11 @@ header.top .top-sheet a {
   text-decoration-color: #6f7bb8;
   padding-block: 6px;
 }
-.foot a:hover {
-  color: var(--lemon);
-  text-decoration-color: currentColor;
+@media (hover: hover) {
+  .foot a:hover {
+    color: var(--lemon);
+    text-decoration-color: currentColor;
+  }
 }
 @media (max-width: 1050px) {
   header.top .top-pages a {

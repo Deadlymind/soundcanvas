@@ -122,8 +122,10 @@
   outline: 2px solid #26326e;
   outline-offset: -2px;
 }
-.shows-one:hover canvas {
-  outline-color: #ffffff;
+@media (hover: hover) {
+  .shows-one:hover canvas {
+    outline-color: #ffffff;
+  }
 }
 .shows-one:has(:checked) {
   color: var(--lemon);
@@ -341,8 +343,10 @@
   inset: calc(50% - 12px) calc(50% - 1.5px);
   background: var(--night);
 }
-.time-grip:hover {
-  background: var(--lemon);
+@media (hover: hover) {
+  .time-grip:hover {
+    background: var(--lemon);
+  }
 }
 .time-grip[data-side="start"] {
   left: max(0px, var(--at) - var(--grip));
@@ -380,8 +384,10 @@
     display: none;
   }
 }
-.time-line:hover {
-  background: #3d4a97;
+@media (hover: hover) {
+  .time-line:hover {
+    background: #3d4a97;
+  }
 }
 .time-line:focus-visible {
   outline-offset: -3px;

@@ -100,6 +100,39 @@ const serious = async (page: Page): Promise<string[]> => {
   return violations.filter(({ impact }) => impact === "serious" || impact === "critical").map((found) => `${found.id}: ${found.nodes.slice(0, 4).map((node) => `${node.target.join(" ")} ${node.any[0]?.message ?? ""}`).join(" | ")}`);
 };
 
+/** The first words or sign in an element that are too faint on what lies behind them right now. */
+const faint = (element: Element): string | null => {
+  const canvas = document.createElement("canvas");
+  canvas.width = 1;
+  canvas.height = 1;
+  const c = canvas.getContext("2d", { willReadFrequently: true });
+  if (!c) return null;
+  /** Lays a colour on top of the others, and says how bright that is. */
+  const lay = (colour: string): number => {
+    c.fillStyle = colour;
+    c.fillRect(0, 0, 1, 1);
+    const [r, g, b] = [...c.getImageData(0, 0, 1, 1).data].map((part) => (part <= 10 ? part / 255 / 12.92 : ((part / 255 + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  for (const one of [element, ...element.querySelectorAll("*")]) {
+    const sign = one instanceof SVGSVGElement;
+    const words = [...one.childNodes].some((node) => node.nodeType === Node.TEXT_NODE && node.textContent?.trim());
+    const { color, fontSize, fontWeight } = getComputedStyle(one);
+    const size = Number.parseFloat(fontSize);
+    const { width, height } = one.getBoundingClientRect();
+    if ((!sign && !words) || size < 1 || width < 2 || height < 2) continue;
+    let ground = lay("#ffffff");
+    const above: Element[] = [];
+    for (let outer: Element | null = one; outer; outer = outer.parentElement) above.unshift(outer);
+    for (const outer of above) ground = lay(getComputedStyle(outer).backgroundColor);
+    const ink = lay(color);
+    const contrast = (Math.max(ground, ink) + 0.05) / (Math.min(ground, ink) + 0.05);
+    const large = size >= 24 || (size >= 18.66 && Number(fontWeight) >= 700);
+    if (contrast < (sign || large ? 3 : 4.5)) return `${(one.textContent || element.getAttribute("aria-label") || one.tagName).trim().slice(0, 40)}: ${contrast.toFixed(1)}`;
+  }
+  return null;
+};
+
 /** Opens a finished video in the page, the way any player would, and looks and listens. */
 const playBack = (page: Page, bytes: Buffer, type: string) =>
   page.evaluate(
@@ -437,6 +470,8 @@ test.describe("the editor", () => {
     await page.reload();
     await expect(page.locator(".bar-song")).toContainText("toaster.wav");
     await expect(page.getByRole("radio", { name: "Terrain" })).toBeChecked();
+    await expect(button(page, "Play")).toBeEnabled(making);
+    await shoot(page, "editor-other-tab");
     await button(page, "Show the other one").click();
     await expect(page.locator(".bar-song")).toContainText("kettle.wav");
     await expect(page.getByRole("radio", { name: "Record" })).toBeChecked();
@@ -558,6 +593,12 @@ test.describe("the editor", () => {
     const place = page.getByRole("slider", { name: "Place in the song" });
     await expect(place).toHaveValue("46.9");
     await button(page, "Best 15 seconds").click();
+    await expect(page.getByLabel("Length", { exact: true })).toHaveValue("0:15.00");
+    // The pointer still lies on the button that has just been chosen.
+    await button(page, "Whole song").click();
+    await expect(button(page, "Whole song")).toHaveCSS("background-color", "rgb(11, 18, 56)");
+    await expect(button(page, "Whole song")).toHaveCSS("color", "rgb(255, 228, 92)");
+    await button(page, "Undo").click();
     await expect(page.getByLabel("Length", { exact: true })).toHaveValue("0:15.00");
     const start = Number(await page.getByRole("slider", { name: "Start of the clip" }).getAttribute("aria-valuenow"));
     expect(start).toBeGreaterThan(20);
@@ -813,7 +854,10 @@ test.describe("the editor", () => {
       await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
       await expect.poll(() => scrolled(page)).toBe(0);
     }
-    await expect(button(page, "Play")).toBeVisible();
+    // A finger leaves nothing behind: the lamp has its own colour again.
+    await button(page, "Play").tap();
+    await button(page, "Pause").tap();
+    await expect(button(page, "Play")).toHaveCSS("background-color", "rgb(255, 228, 92)");
     await expect(button(page, "Undo")).toBeDisabled();
     await pick(page, "Terrain");
     await button(page, "Undo").tap();
@@ -844,6 +888,7 @@ test.describe("the editor", () => {
     await pick(sheet, "720p");
     await saved(page, () => button(sheet, "This picture as PNG").tap());
     await expect(sheet.getByRole("status")).toContainText("Saved After midnight.png");
+    await expect(sheet.getByRole("status")).toBeInViewport({ ratio: 1 });
     await shoot(page, "editor-phone-export");
     const { bytes } = await saved(page, () => button(sheet, "Export video").tap(), 150_000);
     expect(bytes.length).toBeGreaterThan(20_000);
@@ -903,6 +948,39 @@ async function onBothSizes(page: Page, name: string): Promise<void> {
     expect(await overflow(page), size).toEqual([]);
     await shoot(page, `${name}-${size}`);
   }
+}
+
+for (const colorScheme of ["light", "dark"] as const) {
+  test(`stays readable under the pointer, ${colorScheme}`, async ({ browser }) => {
+    test.setTimeout(180_000);
+    const context = await browser.newContext({ viewport: sizes.desktop, colorScheme, reducedMotion: "reduce", locale: "en-US" });
+    const page = await context.newPage();
+    const weak: string[] = [];
+    let looked = 0;
+    const sweep = async (area: string) => {
+      for (const one of await page.locator(`${area} :is(a, button:enabled, label, summary)`).filter({ visible: true }).all()) {
+        // What lies under something else cannot be hovered. It is looked at as it is.
+        await one.hover({ timeout: 700 }).catch(() => undefined);
+        const found = await one.evaluate(faint, undefined, { timeout: 2000 }).catch(() => null);
+        if (found) weak.push(`${new URL(page.url()).pathname} ${found}`);
+        looked += 1;
+      }
+    };
+    await openEditor(page);
+    await sweep(".studio :is(.bar, .shows, .transport)");
+    for (const name of ["Show", "Words", "Beat", "Backdrop", "Clip"]) {
+      await tab(page, name).click();
+      await sweep(".panel");
+    }
+    for (const address of ["/", "/guide/", "/faq/", "/privacy/"]) {
+      await page.goto(address);
+      await settle(page);
+      await sweep("body");
+    }
+    expect(weak).toEqual([]);
+    expect(looked).toBeGreaterThan(150);
+    await context.close();
+  });
 }
 
 test("says so when a page fails, and tries again", async ({ page }) => {

@@ -194,12 +194,17 @@ function Others({ lines }: { lines: number }) {
 
 /** How the last saving went, right beside its buttons. A message at the edge would lie on top of them in a low window. */
 function Kept({ last }: { last: Takeaway | null }) {
+  const line = useRef<HTMLParagraphElement>(null);
+  // On a phone it lies below the edge of the window.
+  useEffect(() => {
+    if (last) line.current?.scrollIntoView({ block: "nearest" });
+  }, [last]);
   return last && "problem" in last ? (
-    <p className="problem" role="alert" translate="no">
+    <p ref={line} className="problem" role="alert" translate="no">
       {last.problem} {last.advice}
     </p>
   ) : (
-    <p className="export-kept" role="status" translate="no">
+    <p ref={line} className="export-kept" role="status" translate="no">
       {last ? t("Saved {name}, {size}", { name: last.name, size: readableSize(last.blob.size) }) : null}
     </p>
   );

@@ -37,8 +37,10 @@
   overflow-wrap: anywhere;
   hyphens: auto;
 }
-.tabs button:hover {
-  color: var(--ink);
+@media (hover: hover) {
+  .tabs button:hover {
+    color: var(--ink);
+  }
 }
 .tabs button[aria-selected="true"] {
   background: var(--ground);
@@ -187,10 +189,16 @@
   font-size: 15px;
   line-height: 1.2;
 }
-.pick input:hover + span,
-.chip:hover:not(:disabled) {
-  box-shadow: inset 0 0 0 1.5px var(--ink);
-  background: color-mix(in srgb, var(--ink) 8%, transparent);
+@media (hover: hover) {
+  .pick input:hover + span,
+  .chip:hover:not(:disabled, [aria-pressed="true"]) {
+    box-shadow: inset 0 0 0 1.5px var(--ink);
+    background: color-mix(in srgb, var(--ink) 8%, transparent);
+  }
+}
+.pick input:active + span,
+.chip:active:not(:disabled, [aria-pressed="true"]) {
+  background: color-mix(in srgb, var(--ink) 22%, transparent);
 }
 .pick input:checked + span,
 .chip[aria-pressed="true"] {
@@ -282,8 +290,16 @@
   text-decoration-thickness: 1.5px;
   text-underline-offset: 0.22em;
 }
-.textbutton:hover:not(:disabled) {
+@media (hover: hover) {
+  .textbutton:hover:not(:disabled) {
+    text-decoration-thickness: 3px;
+  }
+}
+.textbutton:active:not(:disabled) {
   text-decoration-thickness: 3px;
+}
+:is(.pick input, .chip, .textbutton, .tap-pad) {
+  -webkit-tap-highlight-color: transparent;
 }
 .textbutton:disabled {
   color: var(--quiet);
@@ -337,10 +353,12 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 14px;
 }
+/* Side by side they stand on one line, also where one name needs two. */
 .colour {
   display: grid;
   grid-template-columns: 44px minmax(0, 1fr);
-  align-items: center;
+  align-content: end;
+  align-items: end;
   column-gap: 10px;
 }
 .colour input[type="color"] {
@@ -406,8 +424,10 @@
   margin-bottom: 6px;
   background: var(--night);
 }
-.look:hover canvas {
-  outline: 3px solid var(--edge);
+@media (hover: hover) {
+  .look:hover canvas {
+    outline: 3px solid var(--edge);
+  }
 }
 .look[aria-pressed="true"] canvas {
   outline: 3px solid var(--coral);
@@ -458,8 +478,10 @@
   line-height: 1.35;
   overflow-wrap: anywhere;
 }
-.lines-text:hover {
-  background: color-mix(in srgb, var(--ink) 7%, transparent);
+@media (hover: hover) {
+  .lines-text:hover {
+    background: color-mix(in srgb, var(--ink) 7%, transparent);
+  }
 }
 .lines-text:focus-visible {
   outline-offset: -3px;
@@ -561,8 +583,10 @@
   user-select: none;
   -webkit-user-select: none;
 }
-.tap-pad:hover {
-  background: #fff0a0;
+@media (hover: hover) {
+  .tap-pad:hover {
+    background: #fff0a0;
+  }
 }
 .tap-pad:active {
   background: #ffffff;
@@ -603,9 +627,11 @@
   background: transparent;
   font-weight: 600;
 }
-.drop:hover {
-  border-color: var(--ink);
-  background: color-mix(in srgb, var(--ink) 6%, transparent);
+@media (hover: hover) {
+  .drop:hover {
+    border-color: var(--ink);
+    background: color-mix(in srgb, var(--ink) 6%, transparent);
+  }
 }
 .cover {
   display: grid;
@@ -623,9 +649,11 @@
   height: 96px;
   object-fit: cover;
 }
-.cover:hover {
-  border-color: var(--ink);
-  background: color-mix(in srgb, var(--ink) 6%, transparent);
+@media (hover: hover) {
+  .cover:hover {
+    border-color: var(--ink);
+    background: color-mix(in srgb, var(--ink) 6%, transparent);
+  }
 }
 .filename {
   overflow: hidden;
@@ -675,8 +703,10 @@
   color: var(--quiet);
   font-variant-numeric: tabular-nums;
 }
-.shapes label:hover {
-  background: color-mix(in srgb, var(--ink) 7%, transparent);
+@media (hover: hover) {
+  .shapes label:hover {
+    background: color-mix(in srgb, var(--ink) 7%, transparent);
+  }
 }
 .shapes label:has(:checked) {
   background: var(--chosen);

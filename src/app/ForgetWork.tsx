@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { t } from "@/i18n";
 import { removeKey, toast } from "@/kit";
-import { everyKey, exportKey } from "@/studio/project";
+import { exportKey, storedKeys } from "@/studio/project";
 import { clearShelf } from "@/studio/shelf";
 import { useLocale } from "@/use-locale";
 
@@ -12,7 +12,7 @@ export function ForgetWork() {
   const [done, setDone] = useState(false);
   const clear = async () => {
     try {
-      for (const key of everyKey) await removeKey(key);
+      for (const key of storedKeys) await removeKey(key);
       clearShelf();
       localStorage.removeItem(exportKey);
       setDone(true);

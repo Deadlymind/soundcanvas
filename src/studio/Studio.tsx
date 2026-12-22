@@ -64,6 +64,8 @@ export function Studio() {
     { id: "far-ahead", title: t("Ahead five seconds"), group: t("Play"), keys: "shift+right", run: () => jump(5), when: visible },
     { id: "undo", title: t("Undo"), group: t("Edit"), keys: "mod+z", run: undo, when: canUndo && !tapping },
     { id: "redo", title: t("Redo"), group: t("Edit"), keys: ["mod+shift+z", "mod+y"], run: redo, when: canRedo && !tapping },
+    { id: "nudge", title: t("Move the line or handle in focus"), group: t("Edit"), keys: ["left", "right"], when: calm },
+    { id: "nudge-far", title: t("Move it by a whole second"), group: t("Edit"), keys: ["shift+left", "shift+right"], when: calm },
     { id: "open", title: t("Open a song"), group: t("File"), keys: "mod+o", also: "music audio mp3", run: choose },
     // The keys stay taken while words are tapped, or the browser would save the page.
     { id: "export", title: t("Export video"), group: t("File"), keys: "mod+s", also: "save mp4 webm download", run: () => (tapping ? toast.info(t("First finish the tapping"), { id: "tapping" }) : setExporting(true)) },
