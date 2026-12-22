@@ -12,7 +12,7 @@ import { drawShow } from "@/show/show";
 import { canvasFonts } from "@/ui/fonts";
 import { keepArrows } from "@/ui/keep-arrows";
 import { lookKinds, pickFile } from "@/ui/pick-file";
-import { useCanvas } from "@/ui/use-canvas";
+import { unseen, useCanvas } from "@/ui/use-canvas";
 import { useLocale } from "@/use-locale";
 import { useDesk } from "../desk";
 import { Choice, Group, Slider, Switch, TextField } from "../fields";
@@ -223,7 +223,7 @@ function LookButton({ one, label, own = false }: { one: NamedLook; label: string
   const canvas = useCanvas((c, w, h) => drawShow(c, w, h, sceneOf(song, still, { fonts: canvasFonts(), bare: true, title }), song ? goodMoment(song) : 0), { fine: 1.5, turn: -1 });
   return (
     <button type="button" className="look" aria-pressed={sameLook(look, one.look)} onClick={() => setLook(one.look)}>
-      <canvas ref={canvas} aria-hidden="true" />
+      <canvas ref={canvas} {...unseen} />
       <span translate="no" data-user-content={own ? "" : undefined} dir={own ? "auto" : undefined}>
         {label}
       </span>

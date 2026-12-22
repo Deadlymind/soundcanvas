@@ -4,7 +4,7 @@ import { player } from "@/sound/player";
 import { mix, palettes } from "@/show/colour";
 import { effects, limits, type Look } from "@/show/look";
 import { flashEvery } from "@/show/show";
-import { useCanvas } from "@/ui/use-canvas";
+import { unseen, useCanvas } from "@/ui/use-canvas";
 import { useLocale } from "@/use-locale";
 import { useDesk } from "../desk";
 import { Choice, Group, Slider } from "../fields";
@@ -92,5 +92,5 @@ function Lamps() {
     c.fillStyle = "#ffffff";
     c.fillRect(place - unit, 0, 2 * unit, h);
   });
-  return <canvas ref={canvas} className="lamps" aria-hidden="true" />;
+  return <canvas ref={canvas} className="lamps" {...unseen} />;
 }

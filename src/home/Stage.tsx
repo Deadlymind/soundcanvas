@@ -21,7 +21,7 @@ import { keepArrows } from "@/ui/keep-arrows";
 import { keepPainting, onFrame, repaint } from "@/ui/ticker";
 import { clock } from "@/ui/time";
 import { useCalm } from "@/ui/use-calm";
-import { useCanvas } from "@/ui/use-canvas";
+import { unseen, useCanvas } from "@/ui/use-canvas";
 import { usePlayer } from "@/ui/use-player";
 import { useLocale } from "@/use-locale";
 import { Headline } from "./Headline";
@@ -253,7 +253,7 @@ export function Stage() {
   return (
     <section ref={stage} className="stage" aria-labelledby="headline" data-on={on ? "" : undefined} data-playing={playing ? "" : undefined} data-dragging={dragging ? "" : undefined} data-mirrored={mirrored ? "" : undefined} onPointerDown={grab}>
       {intake.field}
-      <canvas ref={sky} className="stage-sky" aria-hidden="true" />
+      <canvas ref={sky} className="stage-sky" {...unseen} />
       <button type="button" className="stage-moon" onClick={toggle} aria-label={busy !== null ? undefined : on ? (playing ? t("Pause") : t("Play")) : undefined} aria-busy={busy !== null}>
         {busy !== null ? (
           <span className="stage-tuning" style={{ "--part": `${percent}%` } as React.CSSProperties}>
@@ -269,7 +269,7 @@ export function Stage() {
           </>
         )}
       </button>
-      <canvas ref={town} className="stage-town" aria-hidden="true" />
+      <canvas ref={town} className="stage-town" {...unseen} />
       <div className="stage-words">
         <Headline id="headline" />
         <div className="stage-more">

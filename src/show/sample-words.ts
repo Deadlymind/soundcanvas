@@ -1,5 +1,5 @@
-import { t } from "@/i18n";
-import { songWords } from "@/sound/score";
+import { t } from "../i18n";
+import { songWords } from "../sound/score";
 import type { Line } from "./words";
 
 /** The words of the sample song in the language of the page. */

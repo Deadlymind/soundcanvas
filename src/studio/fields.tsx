@@ -129,7 +129,7 @@ export function Switch({ label, checked, onChange }: { label: string; checked: b
   return (
     <label className="switch">
       <span translate="no">{label}</span>
-      <input type="checkbox" role="switch" checked={checked} onChange={(event) => onChange(event.currentTarget.checked)} />
+      <input type="checkbox" role="switch" aria-checked={checked} checked={checked} onChange={(event) => onChange(event.currentTarget.checked)} />
     </label>
   );
 }

@@ -12,7 +12,7 @@ import { moveLine } from "@/show/words";
 import { canvasFonts } from "@/ui/fonts";
 import { onFrame, repaint } from "@/ui/ticker";
 import { clock, exactClock, fineClock } from "@/ui/time";
-import { useCanvas } from "@/ui/use-canvas";
+import { unseen, useCanvas } from "@/ui/use-canvas";
 import { useLocale } from "@/use-locale";
 import { useDesk } from "./desk";
 import { fitClip, type Project } from "./project";
@@ -229,7 +229,7 @@ export function Timeline({ zoomer }: { zoomer: React.Ref<Zoom> }) {
       }}
     >
       <div className="time-inside" style={{ width: `${zoom * 100}%` }}>
-        <canvas ref={canvas} aria-hidden="true" />
+        <canvas ref={canvas} {...unseen} />
         <input
           ref={seek}
           className="time-seek"

@@ -1,0 +1,56 @@
+import { describe, expect, it } from "vitest";
+import { clock, exactClock, fineClock, readClock } from "../ui/time";
+import { firstProject, fitClip, projectFrom, shortest } from "./project";
+
+describe("the clip", () => {
+  const clip = { start: 5, end: 20, fadeIn: 1, fadeOut: 1 };
+  it("stays inside the song", () => {
+    expect(fitClip({ ...clip, start: -3, end: 99 }, 30)).toEqual({ ...clip, start: 0, end: 30 });
+    expect(fitClip(clip, 30)).toEqual(clip);
+  });
+  it("never gets shorter than it can be, and holds on to the end that moves", () => {
+    expect(fitClip({ ...clip, start: 25 }, 30, "start")).toMatchObject({ start: 20 - shortest, end: 20 });
+    expect(fitClip({ ...clip, end: 2 }, 30, "end")).toMatchObject({ start: 5, end: 5 + shortest });
+    expect(fitClip({ ...clip, start: 40, end: 50 }, 30, "start")).toMatchObject({ start: 30 - shortest, end: 30 });
+  });
+  it("leaves no room for fades that overlap", () => {
+    const { start, end, fadeIn, fadeOut } = fitClip({ start: 0, end: 4, fadeIn: 3, fadeOut: 3 }, 30);
+    expect(fadeIn + fadeOut).toBeLessThanOrEqual(end - start);
+  });
+  it("copes with a song that is shorter than the shortest clip", () => {
+    expect(fitClip(clip, 0.2)).toMatchObject({ start: 0, end: shortest });
+  });
+});
+
+describe("a stored project", () => {
+  it("comes back the same", () => {
+    const mine = {
+      ...firstProject,
+      song: { id: "song-1", name: "kettle.mp3" },
+      picture: { id: "picture-1", name: "roof.jpg" },
+      title: "",
+      lines: [{ text: "One two", at: 1, end: 3, words: [1, 2] }, { text: "Later", at: null }],
+      shape: "tall" as const,
+      pace: 2 as const,
+    };
+    expect(projectFrom(JSON.parse(JSON.stringify(mine)))).toEqual(mine);
+    expect(projectFrom(JSON.parse(JSON.stringify(firstProject)))).toEqual(firstProject);
+  });
+  it("is usable even when it is broken", () => {
+    for (const odd of [null, 5, "x", [], { song: 4, lines: "no", clip: [], look: 1, shape: "round", pace: 3 }]) expect(projectFrom(odd)).toEqual(firstProject);
+    expect(projectFrom({ lines: [{ text: 5 }, { text: "Good", at: -4, words: ["a"] }, null] }).lines).toEqual([{ text: "Good", at: null }]);
+  });
+});
+
+describe("times", () => {
+  it("writes them", () => {
+    expect([0, 59.99, 75.3, 3600].map(clock)).toEqual(["0:00", "0:59", "1:15", "60:00"]);
+    expect([0, 0.3, 75.36, 59.999].map(fineClock)).toEqual(["0:00.0", "0:00.3", "1:15.3", "0:59.9"]);
+    expect([0, 75.346, 59.999].map(exactClock)).toEqual(["0:00.00", "1:15.35", "1:00.00"]);
+  });
+  it("reads them the way people type them", () => {
+    expect(["1:15.3", "75,3", " 8 ", "1:02:03", ".5", "0:7"].map(readClock)).toEqual([75.3, 75.3, 8, 3723, 0.5, 7]);
+    for (const odd of ["", "abc", "1:", ":5:", "-4", "1:2:3:4", "1.5:20"]) expect(readClock(odd)).toBeUndefined();
+    for (const time of [0, 12.34, 599.99]) expect(readClock(exactClock(time))).toBeCloseTo(time, 2);
+  });
+});

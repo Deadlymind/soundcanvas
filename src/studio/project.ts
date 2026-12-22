@@ -1,9 +1,9 @@
 // What the editor works on, apart from the big files: everything here can be undone.
-import { sampleId } from "@/sound/booth";
-import { songSeconds } from "@/sound/score";
-import { firstLook, type Look, lookFrom } from "@/show/look";
-import type { Line } from "@/show/words";
-import { type ShapeName, shapeNames } from "@/video/formats";
+import { sampleId } from "../sound/booth";
+import { songSeconds } from "../sound/score";
+import { firstLook, type Look, lookFrom } from "../show/look";
+import type { Line } from "../show/words";
+import { type ShapeName, shapeNames } from "../video/formats";
 
 export type Clip = { start: number; end: number; fadeIn: number; fadeOut: number };
 export type Project = {

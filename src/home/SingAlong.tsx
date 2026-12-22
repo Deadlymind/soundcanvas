@@ -14,7 +14,7 @@ import { canvasFonts } from "@/ui/fonts";
 import { keepArrows } from "@/ui/keep-arrows";
 import { onFrame } from "@/ui/ticker";
 import { clock } from "@/ui/time";
-import { useCanvas } from "@/ui/use-canvas";
+import { unseen, useCanvas } from "@/ui/use-canvas";
 import { useLocale } from "@/use-locale";
 import { lightsOn, roomNow, seat, useRoom } from "./room";
 
@@ -101,7 +101,7 @@ export function SingAlong() {
         </ol>
       </div>
       <div className="sing-screen">
-        <canvas ref={canvas} aria-hidden="true" />
+        <canvas ref={canvas} {...unseen} />
         <fieldset className="choice">
           <legend className="hidden">How the words look</legend>
           {wordStyles.map((name) => (

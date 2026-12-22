@@ -3,6 +3,9 @@ import { type RefObject, useEffect, useRef } from "react";
 import { player } from "@/sound/player";
 import { onFrame, quality, repaint, tick } from "./ticker";
 
+/** For canvases that only show what the page also says in words. */
+export const unseen = { "aria-hidden": true } as const;
+
 /** Paints in device pixels. `scale` says how many of them make one CSS pixel. */
 export type Paint = (c: CanvasRenderingContext2D, w: number, h: number, scale: number) => void;
 

@@ -7,7 +7,7 @@ import { showName, showNote } from "@/show/names";
 import { sceneOf } from "@/show/scene";
 import { drawShow } from "@/show/show";
 import { canvasFonts, wakeFonts } from "@/ui/fonts";
-import { useCanvas } from "@/ui/use-canvas";
+import { unseen, useCanvas } from "@/ui/use-canvas";
 import { useLocale } from "@/use-locale";
 
 /** The eight shows, each at the same moment of the sample song. */
@@ -41,7 +41,7 @@ function Act({ style, song }: { style: StyleName; song?: Song }) {
   const canvas = useCanvas((c, w, h) => drawShow(c, w, h, sceneOf(song, look, { fonts: canvasFonts(), bare: true }), 28.62), { steady: true });
   return (
     <Link href={`/editor/?show=${style}`} prefetch={false} onClick={() => hand({ style })}>
-      <canvas ref={canvas} aria-hidden="true" />
+      <canvas ref={canvas} {...unseen} />
       <strong translate="no">{showName(style)}</strong>
       <span translate="no">{showNote(style)}</span>
     </Link>

@@ -1,4 +1,4 @@
-import { t } from "@/i18n";
+import { t } from "../i18n";
 import type { StyleName } from "./look";
 
 /** What a show is called, in the language of the page. */

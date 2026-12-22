@@ -11,7 +11,7 @@ import { goodMoment, sceneOf } from "@/show/scene";
 import { drawShow } from "@/show/show";
 import { singingTimes, timedOf } from "@/show/words";
 import { canvasFonts } from "@/ui/fonts";
-import { useCanvas } from "@/ui/use-canvas";
+import { unseen, useCanvas } from "@/ui/use-canvas";
 import { useLocale } from "@/use-locale";
 import type { ShapeName } from "@/video/formats";
 import { useRoom } from "./room";
@@ -74,7 +74,7 @@ function Pane({ shape, look }: { shape: ShapeName; look: Look }) {
   const style: StyleName = look.style;
   return (
     <Link className={`house-window house-${shape}`} href={`/editor/?show=${style}&shape=${shape}`} prefetch={false} onClick={() => hand({ song, style, shape, time: player.time, playing: player.playing })}>
-      <canvas ref={canvas} aria-hidden="true" />
+      <canvas ref={canvas} {...unseen} />
       <span translate="no">{shapeLabel(shape)}</span>
     </Link>
   );

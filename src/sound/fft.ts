@@ -64,7 +64,7 @@ const scratch = new Map<number, [Float32Array, Float32Array]>();
  * imaginary part, and the stronger channel counts. So a sound that is only on
  * the right is seen, and channels in opposite phase do not cancel out.
  */
-export function strengths(left: Float32Array, right: Float32Array | undefined, centre: number, size = 2048, out = new Float32Array(size / 2)): Float32Array {
+export function strengths(left: Float32Array, right: Float32Array | undefined, centre: number, size = 2048, out: Float32Array = new Float32Array(size / 2)): Float32Array {
   const { run, shape } = fftOf(size);
   let pair = scratch.get(size);
   if (!pair) {

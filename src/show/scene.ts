@@ -1,9 +1,9 @@
 // Puts a song, a look and the words together into something that can be drawn.
-import { t } from "@/i18n";
-import { pace } from "@/sound/analyse";
-import type { Beats } from "@/sound/beat";
-import type { Song } from "@/sound/booth";
-import { Ear } from "@/sound/ear";
+import { t } from "../i18n";
+import { pace } from "../sound/analyse";
+import type { Beats } from "../sound/beat";
+import type { Song } from "../sound/booth";
+import { Ear } from "../sound/ear";
 import type { Look } from "./look";
 import type { Scene } from "./show";
 import type { SungLine } from "./words";

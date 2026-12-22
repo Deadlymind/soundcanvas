@@ -13,7 +13,7 @@ import { sampleTown } from "@/show/sample-town";
 import { keepArrows } from "@/ui/keep-arrows";
 import { onFrame, repaint } from "@/ui/ticker";
 import { clock } from "@/ui/time";
-import { useCanvas } from "@/ui/use-canvas";
+import { unseen, useCanvas } from "@/ui/use-canvas";
 import { usePlayer } from "@/ui/use-player";
 import { useLocale } from "@/use-locale";
 import { roomNow, setRoom, toggle, useRoom } from "./room";
@@ -211,7 +211,7 @@ export function Anatomy() {
         </div>
       </dl>
       <div className="anatomy-panel">
-        <canvas ref={canvas} aria-hidden="true" onPointerDown={drag} />
+        <canvas ref={canvas} {...unseen} onPointerDown={drag} />
         <div className="anatomy-time">
           <button type="button" className="knob knob-lit" onClick={toggle} aria-label={playing ? t("Pause") : t("Play")}>
             {playing ? <Pause aria-hidden="true" fill="currentColor" strokeWidth={0} /> : <Play aria-hidden="true" fill="currentColor" strokeWidth={0} />}
