@@ -1,11 +1,16 @@
 "use client";
+import { t } from "@/i18n";
+import { useLocale } from "@/use-locale";
+import "./pages.css";
+
 export default function ErrorPage({ reset }: { reset: () => void }) {
+  useLocale();
   return (
-    <section className="panel stack">
-      <h1>We couldn’t display this workspace.</h1>
-      <p>Try again, or reopen it with a smaller file.</p>
-      <button className="btn" type="button" onClick={reset}>
-        Try again
+    <section className="read lost">
+      <h1>{t("The lights went out")}</h1>
+      <p className="read-lead">{t("Something in this page failed. Your saved work is still on this device.")}</p>
+      <button className="button" type="button" onClick={reset}>
+        {t("Try again")}
       </button>
     </section>
   );

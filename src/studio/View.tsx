@@ -1,0 +1,149 @@
+"use client";
+// The picture of the video, as large as the screen allows, and the buttons that play it.
+import { Camera, Maximize, Pause, Play, Repeat, SkipBack, Volume2, VolumeX } from "lucide-react";
+import { type PointerEvent, type RefObject, useEffect, useRef, useState } from "react";
+import { t } from "@/i18n";
+import { player } from "@/sound/player";
+import { fadeAt } from "@/show/show";
+import { keepArrows } from "@/ui/keep-arrows";
+import { onFrame } from "@/ui/ticker";
+import { fineClock } from "@/ui/time";
+import { useCanvas } from "@/ui/use-canvas";
+import { usePlayer } from "@/ui/use-player";
+import { useLocale } from "@/use-locale";
+import { shapes } from "@/video/formats";
+import { useDesk } from "./desk";
+import { savePicture } from "./extras";
+
+/** Plays, or stops. While words are being timed, the tapping decides that. */
+export const playOrPause = (): void => player.toggle();
+
+export function View({ frame }: { frame: RefObject<HTMLDivElement | null> }) {
+  useLocale();
+  const desk = useDesk();
+  const { project, busy, song, picture, panel, tryOut, settle, tapping } = desk;
+  const [x, y] = shapes[project.shape];
+  const canvas = useCanvas((c, w, h) => desk.paint(c, w, h, player.time));
+  const movable = panel === "backdrop" && Boolean(picture);
+
+  /** The backdrop can be pushed around on the stage itself. */
+  const push = (event: PointerEvent<HTMLCanvasElement>) => {
+    if (event.button !== 0) return;
+    const area = event.currentTarget;
+    const { pointerId, clientX, clientY } = event;
+    const from = project.look.backdrop;
+    const box = area.getBoundingClientRect();
+    let moved = false;
+    const move = (now: globalThis.PointerEvent) => {
+      if (now.pointerId !== pointerId || !movable || !picture) return;
+      if (!moved && Math.hypot(now.clientX - clientX, now.clientY - clientY) < 4) return;
+      if (!moved) area.setPointerCapture(pointerId);
+      moved = true;
+      // How far the picture sticks out of the frame decides how far it can go.
+      const cover = Math.max(box.width / picture.width, box.height / picture.height);
+      const wide = picture.width * cover - box.width;
+      const tall = picture.height * cover - box.height;
+      const to = (start: number, by: number, room: number) => (room < 1 ? start : Math.round(Math.max(0, Math.min(100, start - (by / room) * 100))));
+      const next = { ...from, x: to(from.x, now.clientX - clientX, wide), y: to(from.y, now.clientY - clientY, tall) };
+      tryOut((before) => ({ ...before, look: { ...before.look, backdrop: next } }));
+    };
+    const drop = (now: globalThis.PointerEvent) => {
+      if (now.pointerId !== pointerId) return;
+      area.removeEventListener("pointermove", move);
+      area.removeEventListener("pointerup", drop);
+      area.removeEventListener("pointercancel", drop);
+      if (moved) settle();
+      else if (now.type === "pointerup" && !tapping && song) playOrPause();
+    };
+    area.addEventListener("pointermove", move);
+    area.addEventListener("pointerup", drop);
+    area.addEventListener("pointercancel", drop);
+  };
+
+  return (
+    <div className="view" ref={frame} style={{ "--ratio": x / y } as React.CSSProperties}>
+      <div className="view-frame" style={{ aspectRatio: `${x} / ${y}` }} data-movable={movable ? "" : undefined}>
+        <canvas ref={canvas} role="img" aria-label={t("The video at this moment")} onPointerDown={push} />
+        {busy !== null ? (
+          <div className="view-busy" role="status">
+            <span className="view-moon" style={{ "--part": `${Math.round(busy * 100)}%` } as React.CSSProperties} aria-hidden="true" />
+            <p translate="no">{song || !project.song.name ? t("Tuning up") : t("Listening to {name}", { name: project.song.name })}</p>
+            <p className="view-part" translate="no">
+              {Math.round(busy * 100)}%
+            </p>
+          </div>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+export function Transport({ frame, children }: { frame: RefObject<HTMLDivElement | null>; children?: React.ReactNode }) {
+  useLocale();
+  const desk = useDesk();
+  const { clip, song, tapping } = desk;
+  const { playing, loop, volume } = usePlayer();
+  const clock = useRef<HTMLSpanElement>(null);
+  const [before, setBefore] = useState(1);
+  const [full, setFull] = useState(false);
+  useEffect(() => setFull(document.fullscreenEnabled === true), []);
+
+  // The running time and the fades of the sound, with every picture.
+  useEffect(() => {
+    let last = "";
+    const stop = onFrame(() => {
+      player.setFade(fadeAt(player.time, clip));
+      const now = fineClock(player.time);
+      if (clock.current && now !== last) clock.current.textContent = now;
+      last = now;
+    });
+    return () => {
+      stop();
+      player.setFade(1);
+    };
+  }, [clip]);
+
+  return (
+    <div className="transport">
+      <button type="button" className="knob" onClick={() => player.seek(clip.start)} aria-label={t("Go to the start")} disabled={!song}>
+        <SkipBack aria-hidden="true" size={20} fill="currentColor" />
+      </button>
+      <button type="button" className="knob knob-lit transport-play" onClick={playOrPause} aria-label={playing ? t("Pause") : t("Play")} disabled={!song || Boolean(tapping)}>
+        {playing ? <Pause aria-hidden="true" size={24} fill="currentColor" strokeWidth={0} /> : <Play aria-hidden="true" size={24} fill="currentColor" strokeWidth={0} />}
+      </button>
+      <p className="transport-time" dir="ltr" translate="no">
+        <span ref={clock} data-user-content="">
+          0:00.0
+        </span>
+        <span className="transport-end">/ {fineClock(clip.end)}</span>
+      </p>
+      <button type="button" className="knob" aria-pressed={loop} onClick={() => player.setLoop(!loop)} aria-label={t("Repeat the clip")} disabled={Boolean(tapping)}>
+        <Repeat aria-hidden="true" size={20} />
+      </button>
+      <div className="transport-volume">
+        <button
+          type="button"
+          className="knob"
+          aria-label={volume ? t("Mute") : t("Sound on")}
+          onClick={() => {
+            if (volume) setBefore(volume);
+            player.setVolume(volume ? 0 : before);
+          }}
+        >
+          {volume ? <Volume2 aria-hidden="true" size={20} /> : <VolumeX aria-hidden="true" size={20} />}
+        </button>
+        <input type="range" min={0} max={1} step={0.05} value={volume} aria-label={t("Volume")} aria-valuetext={`${Math.round(volume * 100)}%`} onChange={(event) => player.setVolume(Number(event.currentTarget.value))} onKeyDown={keepArrows} />
+      </div>
+      <span className="transport-gap" />
+      {children}
+      <button type="button" className="knob" onClick={() => void savePicture(desk)} aria-label={t("Save this picture")} disabled={!song}>
+        <Camera aria-hidden="true" size={20} />
+      </button>
+      {full ? (
+        <button type="button" className="knob" onClick={() => void frame.current?.requestFullscreen().catch(() => undefined)} aria-label={t("Full screen")}>
+          <Maximize aria-hidden="true" size={20} />
+        </button>
+      ) : null}
+    </div>
+  );
+}

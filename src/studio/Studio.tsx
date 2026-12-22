@@ -1,0 +1,187 @@
+"use client";
+import { Captions, Drum, FolderOpen, Image, Redo2, Scissors, SlidersHorizontal, Undo2, ZoomIn, ZoomOut } from "lucide-react";
+import { type KeyboardEvent, useEffect, useRef, useState } from "react";
+import { t } from "@/i18n";
+import { useCommands, useIntake } from "@/kit";
+import { player } from "@/sound/player";
+import { styleNames } from "@/show/look";
+import { showName } from "@/show/names";
+import { wakeFonts } from "@/ui/fonts";
+import { lookKinds, pickFile, pictureKinds, songKinds, wordKinds } from "@/ui/pick-file";
+import { usePlayer } from "@/ui/use-player";
+import { useLocale } from "@/use-locale";
+import { DeskProvider, type PanelName, panelNames, useDesk, useDeskState } from "./desk";
+import { ExportDialog } from "./ExportDialog";
+import { useWork } from "./export-job";
+import { savePicture, saveSound } from "./extras";
+import { BackdropPanel } from "./panels/BackdropPanel";
+import { BeatPanel } from "./panels/BeatPanel";
+import { ClipPanel } from "./panels/ClipPanel";
+import { ShowPanel } from "./panels/ShowPanel";
+import { TapPad, WordsPanel } from "./panels/WordsPanel";
+import { fitClip } from "./project";
+import { Shows } from "./Shows";
+import { startTapping, tapNow } from "./tapping";
+import { Timeline, type Zoom } from "./Timeline";
+import { playOrPause, Transport, View } from "./View";
+import "./studio.css";
+
+const everything = [songKinds, wordKinds, pictureKinds, lookKinds].join(",");
+
+export function Studio() {
+  useLocale();
+  const desk = useDeskState();
+  const { song, tapping, undo, redo, canUndo, canRedo, clip, seconds, set, setLook } = desk;
+  const { playing } = usePlayer();
+  const frame = useRef<HTMLDivElement>(null);
+  const zoomer = useRef<Zoom>(null);
+  const [exporting, setExporting] = useState(false);
+  const intake = useIntake({ accept: everything, multiple: true, onFiles: desk.openFiles, dropText: t("Drop a song, its words or a picture") });
+  const choose = () => pickFile(songKinds, (file) => void desk.openSong(file));
+
+  useEffect(() => {
+    wakeFonts();
+    player.setLoop(true);
+    return () => player.pause();
+  }, []);
+
+  const ready = Boolean(song);
+  const calm = ready && !tapping;
+  const jump = (by: number) => player.seek(player.time + by);
+  useCommands([
+    { id: "play", title: playing ? t("Pause") : t("Play"), group: t("Play"), keys: "space", run: playOrPause, when: calm },
+    { id: "tap", title: t("Tap"), group: t("Words"), keys: "space", run: () => tapNow(desk), when: Boolean(tapping), onlyKeys: true },
+    { id: "back", title: t("Back one second"), group: t("Play"), keys: "left", run: () => jump(-1), when: calm },
+    { id: "ahead", title: t("Ahead one second"), group: t("Play"), keys: "right", run: () => jump(1), when: calm },
+    { id: "far-back", title: t("Back five seconds"), group: t("Play"), keys: "shift+left", run: () => jump(-5), when: calm },
+    { id: "far-ahead", title: t("Ahead five seconds"), group: t("Play"), keys: "shift+right", run: () => jump(5), when: calm },
+    { id: "undo", title: t("Undo"), group: t("Edit"), keys: "mod+z", run: undo, when: canUndo && !tapping },
+    { id: "redo", title: t("Redo"), group: t("Edit"), keys: ["mod+shift+z", "mod+y"], run: redo, when: canRedo && !tapping },
+    { id: "open", title: t("Open a song"), group: t("File"), keys: "mod+o", also: "music audio mp3", run: choose },
+    { id: "export", title: t("Export video"), group: t("File"), keys: "mod+s", also: "save mp4 webm download", run: () => setExporting(true) },
+    { id: "png", title: t("Save this picture"), group: t("File"), also: "png image", run: () => void savePicture(desk), when: ready },
+    { id: "wav", title: t("Save the sound as WAV"), group: t("File"), run: () => saveSound(desk), when: ready },
+    { id: "picture", title: t("Choose a picture"), group: t("File"), also: "background photo cover", run: () => pickFile(pictureKinds, (file) => void desk.openPicture(file)) },
+    { id: "words", title: t("Open .lrc, .srt or .vtt"), group: t("File"), also: "lyrics subtitles", run: () => pickFile(wordKinds, (file) => void desk.openWords(file)) },
+    { id: "tapping", title: t("Tap along"), group: t("Words"), also: "lyrics timing sync", run: () => startTapping(desk, "line"), when: calm && desk.lines.length > 0 },
+    { id: "start-here", title: t("Start the clip here"), group: t("Edit"), run: () => set((now) => ({ ...now, clip: fitClip({ ...clip, start: player.time }, seconds, "start") })), when: calm },
+    { id: "end-here", title: t("End the clip here"), group: t("Edit"), run: () => set((now) => ({ ...now, clip: fitClip({ ...clip, end: player.time }, seconds, "end") })), when: calm },
+    { id: "sample", title: t("Use the sample song"), group: t("File"), run: desk.bringSample, when: song?.sample === false },
+    { id: "over", title: t("Start over"), group: t("Edit"), also: "new reset", run: desk.startOver, when: canUndo || desk.draft.savedAt !== null },
+    ...styleNames.map((style) => ({ id: `show-${style}`, title: t("Show: {name}", { name: showName(style) }), group: t("Show"), run: () => setLook({ style }), when: desk.look.style !== style })),
+  ]);
+
+  return (
+    <DeskProvider value={desk}>
+      <h1 className="hidden">Music video editor</h1>
+      <div className="studio" data-tapping={tapping ? "" : undefined}>
+        {intake.field}
+        <Bar choose={choose} openExport={() => setExporting(true)} />
+        <Shows />
+        <section className="hall" aria-label={t("Stage")}>
+          <View frame={frame} />
+          <Transport frame={frame}>
+            <button type="button" className="knob transport-zoom" onClick={() => zoomer.current?.by(0.5)} aria-label={t("Show more of the song")}>
+              <ZoomOut aria-hidden="true" size={20} />
+            </button>
+            <button type="button" className="knob transport-zoom" onClick={() => zoomer.current?.by(2)} aria-label={t("Look closer at the song")}>
+              <ZoomIn aria-hidden="true" size={20} />
+            </button>
+          </Transport>
+          <Timeline zoomer={zoomer} />
+        </section>
+        {tapping ? <TapPad /> : <Panels />}
+        <ExportDialog open={exporting} close={() => setExporting(false)} />
+      </div>
+    </DeskProvider>
+  );
+}
+
+function Bar({ choose, openExport }: { choose: () => void; openExport: () => void }) {
+  const { song, project, undo, redo, canUndo, canRedo, tapping, draft, bringSample } = useDesk();
+  const work = useWork();
+  return (
+    <div className="bar">
+      <button type="button" className="button button-quiet bar-open" onClick={choose}>
+        <FolderOpen aria-hidden="true" size={18} />
+        <span translate="no">{t("Open a song")}</span>
+      </button>
+      <p className="bar-song">
+        {song?.sample || !project.song.name ? (
+          <span translate="no">{t("Sample song: {title}", { title: t("After midnight") })}</span>
+        ) : (
+          <>
+            <span dir="auto" data-user-content="">
+              {project.song.name}
+            </span>
+            <button type="button" className="textbutton" onClick={bringSample}>
+              {t("Use the sample song")}
+            </button>
+          </>
+        )}
+      </p>
+      {draft.refused ? (
+        <p className="bar-saved" translate="no">
+          {t("This browser does not keep drafts")}
+        </p>
+      ) : draft.savedAt ? (
+        <p className="bar-saved" translate="no">
+          {t("Kept on this device")}
+        </p>
+      ) : null}
+      <div className="bar-steps">
+        <button type="button" className="knob" onClick={undo} disabled={!canUndo || Boolean(tapping)} aria-label={t("Undo")}>
+          <Undo2 aria-hidden="true" size={21} />
+        </button>
+        <button type="button" className="knob" onClick={redo} disabled={!canRedo || Boolean(tapping)} aria-label={t("Redo")}>
+          <Redo2 aria-hidden="true" size={21} />
+        </button>
+      </div>
+      <button type="button" className="button bar-export" onClick={openExport} disabled={Boolean(tapping)}>
+        {work.state === "working" ? t("Making the video, {count}%", { count: Math.round(work.part * 100) }) : t("Export video")}
+      </button>
+    </div>
+  );
+}
+
+const icons = { show: SlidersHorizontal, words: Captions, beat: Drum, backdrop: Image, clip: Scissors } as const;
+const label = (panel: PanelName): string => ({ show: t("Show"), words: t("Words"), beat: t("Beat"), backdrop: t("Backdrop"), clip: t("Clip") })[panel];
+const contents = { show: ShowPanel, words: WordsPanel, beat: BeatPanel, backdrop: BackdropPanel, clip: ClipPanel } as const;
+
+function Panels() {
+  const { panel, setPanel } = useDesk();
+  const body = useRef<HTMLDivElement>(null);
+  const Content = contents[panel];
+  // biome-ignore lint/correctness/useExhaustiveDependencies: another panel starts at its top
+  useEffect(() => {
+    if (body.current) body.current.scrollTop = 0;
+  }, [panel]);
+  const walk = (event: KeyboardEvent<HTMLDivElement>) => {
+    const way = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: 1, ArrowUp: -1 }[event.key];
+    if (!way) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const turn = getComputedStyle(event.currentTarget).direction === "rtl" && event.key !== "ArrowDown" && event.key !== "ArrowUp" ? -way : way;
+    const next = panelNames[(panelNames.indexOf(panel) + turn + panelNames.length) % panelNames.length];
+    setPanel(next);
+    document.getElementById(`tab-${next}`)?.focus();
+  };
+  return (
+    <aside className="panel" aria-label={t("Settings")}>
+      <div className="tabs" role="tablist" aria-label={t("Settings")} onKeyDown={walk}>
+        {panelNames.map((name) => {
+          const Icon = icons[name];
+          return (
+            <button key={name} id={`tab-${name}`} type="button" role="tab" aria-selected={panel === name} aria-controls="panel" tabIndex={panel === name ? 0 : -1} onClick={() => setPanel(name)}>
+              <Icon aria-hidden="true" size={20} strokeWidth={1.9} />
+              <span translate="no">{label(name)}</span>
+            </button>
+          );
+        })}
+      </div>
+      <div className="panel-body" id="panel" role="tabpanel" aria-labelledby={`tab-${panel}`} ref={body} tabIndex={-1}>
+        <Content />
+      </div>
+    </aside>
+  );
+}

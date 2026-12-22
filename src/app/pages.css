@@ -1,0 +1,168 @@
+/* Pages to read: guide, questions, privacy, and the ones nobody plans to see. */
+.read {
+  max-width: 1440px;
+  margin-inline: auto;
+  padding: clamp(40px, 6vw, 88px) var(--side) clamp(64px, 8vw, 120px);
+}
+.read h1 {
+  font-size: clamp(38px, 6vw, 88px);
+  font-weight: 800;
+  line-height: 1.02;
+  letter-spacing: -0.045em;
+}
+.read-lead {
+  max-width: 60ch;
+  margin-top: 20px;
+  font-size: clamp(18px, 1.5vw, 21px);
+}
+
+/* The guide is the programme of an evening. */
+.acts {
+  margin-top: clamp(36px, 5vw, 68px);
+  list-style: none;
+}
+.acts > li {
+  display: grid;
+  grid-template-columns: minmax(200px, 4fr) minmax(0, 7fr);
+  gap: 8px clamp(20px, 4vw, 64px);
+  padding-block: 24px 28px;
+  border-top: 2px solid var(--ink);
+}
+.acts h2 {
+  font-size: clamp(22px, 2.2vw, 31px);
+  line-height: 1.15;
+}
+.acts p {
+  max-width: 64ch;
+}
+.acts p + p {
+  margin-top: 10px;
+  color: var(--quiet);
+}
+.bill {
+  margin-top: clamp(48px, 6vw, 88px);
+}
+.bill h2 {
+  margin-bottom: 26px;
+}
+.bill ul {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 34px 20px;
+  list-style: none;
+}
+.bill a {
+  display: block;
+  text-decoration: none;
+}
+.bill canvas {
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  background: var(--night);
+}
+.bill strong {
+  display: block;
+  margin-top: 14px;
+  font: 650 20px/1.2 var(--show);
+  letter-spacing: -0.03em;
+}
+.bill a:hover strong {
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}
+.bill span {
+  display: block;
+  margin-top: 6px;
+  color: var(--quiet);
+  font-size: 16px;
+  line-height: 1.42;
+}
+.read-more {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: clamp(36px, 5vw, 64px);
+}
+
+/* Questions and answers, one column of answers beside the title. */
+.ask {
+  display: grid;
+  grid-template-columns: minmax(200px, 4fr) minmax(0, 7fr);
+  gap: 28px clamp(24px, 5vw, 80px);
+}
+.ask details {
+  border-top: 2px solid var(--ink);
+}
+.ask details:last-of-type {
+  border-bottom: 2px solid var(--ink);
+}
+.ask summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  min-height: 64px;
+  padding-block: 14px;
+  cursor: pointer;
+  font: 650 clamp(18px, 1.5vw, 21px) / 1.25 var(--show);
+  letter-spacing: -0.03em;
+  list-style: none;
+}
+.ask summary::-webkit-details-marker {
+  display: none;
+}
+/* A lamp that is on while the answer is open. */
+.ask summary::after {
+  content: "";
+  flex-shrink: 0;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 2px solid var(--ink);
+}
+.ask details[open] summary::after {
+  background: var(--coral);
+}
+.ask summary:hover::after {
+  background: var(--lemon);
+}
+.ask details p {
+  max-width: 64ch;
+  padding-bottom: 24px;
+}
+.rules > section {
+  border-top: 2px solid var(--ink);
+  padding-block: 18px 30px;
+}
+.rules h2 {
+  margin-bottom: 10px;
+  font-size: clamp(20px, 1.7vw, 25px);
+  line-height: 1.2;
+}
+.rules p {
+  max-width: 64ch;
+}
+.rules p + p,
+.rules .button {
+  margin-top: 14px;
+}
+.lost {
+  min-height: 62svh;
+  display: grid;
+  align-content: center;
+  justify-items: start;
+  gap: 18px;
+}
+@media (max-width: 860px) {
+  .acts > li,
+  .ask {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .bill ul {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 26px 14px;
+  }
+  .bill strong {
+    font-size: 17px;
+  }
+}

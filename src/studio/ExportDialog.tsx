@@ -1,0 +1,249 @@
+"use client";
+import { Share2, X } from "lucide-react";
+import { useEffect, useId, useRef, useState } from "react";
+import { plural, t } from "@/i18n";
+import { readableSize, SendMenu, save } from "@/kit";
+import { player } from "@/sound/player";
+import { fadeAt } from "@/show/show";
+import { clock } from "@/ui/time";
+import { useLocale } from "@/use-locale";
+import { bitrateFor, type Format, formatsFor, sizeOf } from "@/video/formats";
+import { type Desk, useDesk } from "./desk";
+import { clearWork, freshen, markSeen, startWork, stopWork, useWork, type Work } from "./export-job";
+import { nameFor, savePicture, saveSound, saveWords } from "./extras";
+import { Choice } from "./fields";
+
+const heights = [720, 1080, 1440, 2160] as const;
+type Wish = { format: Format["id"] | null; lines: (typeof heights)[number]; fps: 30 | 60 };
+const wishKey = "soundcanvas-export";
+const firstWish: Wish = { format: null, lines: 1080, fps: 30 };
+
+function wishBefore(): Wish {
+  try {
+    const { format, lines, fps } = JSON.parse(localStorage.getItem(wishKey) ?? "{}") as Partial<Wish>;
+    return { format: format === "mp4" || format === "webm" ? format : null, lines: heights.find((one) => one === lines) ?? firstWish.lines, fps: fps === 60 ? 60 : 30 };
+  } catch {
+    return firstWish;
+  }
+}
+
+export function ExportDialog({ open, close }: { open: boolean; close: () => void }) {
+  useLocale();
+  const id = useId();
+  const dialog = useRef<HTMLDialogElement>(null);
+  const work = useWork();
+  useEffect(() => {
+    const element = dialog.current;
+    if (open && !element?.open) {
+      freshen();
+      element?.showModal();
+    }
+    if (!open && element?.open) element.close();
+  }, [open]);
+  useEffect(() => {
+    if (open && (work.state === "done" || work.state === "failed")) markSeen();
+  }, [open, work]);
+  return (
+    // biome-ignore lint/a11y/useKeyWithClickEvents: Escape closes a dialog without any help
+    <dialog
+      ref={dialog}
+      className="export"
+      aria-labelledby={id}
+      onClose={close}
+      onClick={(event) => {
+        if (event.target === event.currentTarget) close();
+      }}
+    >
+      {open ? (
+        <div className="export-body">
+          <header>
+            <h2 id={id} translate="no">
+              {work.state === "done" ? t("Your video is ready") : work.state === "working" ? t("Making the video") : t("Export video")}
+            </h2>
+            <button type="button" className="knob" onClick={close} aria-label={t("Close")}>
+              <X aria-hidden="true" size={22} />
+            </button>
+          </header>
+          {work.state === "working" ? <Working work={work} /> : work.state === "done" ? <Done work={work} /> : <Choose failed={work.state === "failed"} />}
+        </div>
+      ) : null}
+    </dialog>
+  );
+}
+
+function Choose({ failed }: { failed: boolean }) {
+  const desk = useDesk();
+  const { project, clip, song, lines } = desk;
+  const [wish, setWish] = useState(wishBefore);
+  const [formats, setFormats] = useState<readonly Format[] | null>(null);
+  const { width, height } = sizeOf(project.shape, wish.lines);
+  const size = { width, height, fps: wish.fps };
+  const change = (part: Partial<Wish>) => {
+    const next = { ...wish, ...part };
+    setWish(next);
+    try {
+      localStorage.setItem(wishKey, JSON.stringify(next));
+    } catch {
+      // Then the choice lasts as long as this window.
+    }
+  };
+  useEffect(() => {
+    let active = true;
+    setFormats(null);
+    formatsFor({ width, height, fps: wish.fps }).then(
+      (list) => active && setFormats(list),
+      () => active && setFormats([]),
+    );
+    return () => {
+      active = false;
+    };
+  }, [width, height, wish.fps]);
+  const format = formats?.find((one) => one.id === wish.format) ?? formats?.[0];
+  const seconds = clip.end - clip.start;
+  const most = ((bitrateFor(size) + 192_000) * seconds) / 8;
+  const timed = lines.some((line) => line.at !== null);
+
+  return (
+    <>
+      {failed ? (
+        <p className="problem" role="alert">
+          {t("The video could not be made. Try a smaller size, or close other tabs to free some memory.")}
+        </p>
+      ) : null}
+      {formats && !formats.length ? (
+        <p className="problem" role="alert">
+          {wish.lines > 1080 || wish.fps > 30 ? t("This device cannot make videos of this size. Choose a smaller one.") : t("This browser cannot make videos. Use a current Chrome, Edge, Firefox or Safari. Picture, sound and words can be saved here.")}
+        </p>
+      ) : null}
+      {formats && formats.length > 1 ? (
+        <Choice
+          label={t("File")}
+          value={format?.id ?? "mp4"}
+          options={formats.map((one) => ({ value: one.id, label: one.ending === "mp4" ? "MP4" : "WebM" }))}
+          onChange={(next) => change({ format: next })}
+        />
+      ) : null}
+      {format ? (
+        <p className="hint">
+          {format.id === "live"
+            ? t("This browser films the clip while it plays, so it takes as long as the clip. Keep this tab in front.")
+            : format.ending === "webm"
+              ? t("Good for web pages and most video sites.")
+              : format.everywhere
+                ? t("Plays on phones, on video sites and in editing programs.")
+                : t("This browser can only add Opus sound to an MP4. Some players stay silent with it, so WebM is the safer choice.")}
+        </p>
+      ) : null}
+      <Choice label={t("Size")} value={wish.lines} options={heights.map((one) => ({ value: one, label: one === 2160 ? "4K" : `${one}p` }))} onChange={(next) => change({ lines: next })} />
+      <Choice
+        label={t("Pictures a second")}
+        value={wish.fps}
+        options={[
+          { value: 30, label: "30" },
+          { value: 60, label: "60" },
+        ]}
+        onChange={(fps) => change({ fps })}
+      />
+      <p className="export-sum" translate="no">
+        <bdi>
+          {width} × {height}
+        </bdi>
+        <bdi>{clock(seconds)}</bdi>
+        <span>{t("up to {size}", { size: readableSize(most) })}</span>
+      </p>
+      <button type="button" className="button export-go" disabled={!song || !format} onClick={() => format && void make(desk, format, size)}>
+        {song ? t("Export video") : t("The song is not ready yet")}
+      </button>
+      <section className="export-more" aria-label={t("Save something else")}>
+        <h3 translate="no">{t("Save something else")}</h3>
+        <div className="textbuttons">
+          <button type="button" className="textbutton" onClick={() => void savePicture(desk, wish.lines)} disabled={!song}>
+            {t("This picture as PNG")}
+          </button>
+          <button type="button" className="textbutton" onClick={() => saveSound(desk)} disabled={!song}>
+            {t("The sound as WAV")}
+          </button>
+          {timed ? (
+            <>
+              <button type="button" className="textbutton" onClick={() => saveWords(desk, "lrc")}>
+                {t("The words as .lrc")}
+              </button>
+              <button type="button" className="textbutton" onClick={() => saveWords(desk, "srt")}>
+                {t("The words as .srt")}
+              </button>
+            </>
+          ) : null}
+        </div>
+      </section>
+    </>
+  );
+}
+
+async function make(desk: Desk, format: Format, size: { width: number; height: number; fps: number }): Promise<void> {
+  const { song, clip, paint, title } = desk;
+  if (!song) return;
+  // Packing pictures needs the whole device, and the song would stutter.
+  player.pause();
+  const file = await startWork(
+    { draw: (c, time) => paint(c, size.width, size.height, time), level: (time) => fadeAt(time, clip), sound: song.sound, clip, size, format, title },
+    nameFor(desk, format.ending),
+  );
+  if (file) save(file, file.name);
+}
+
+function Working({ work }: { work: Extract<Work, { state: "working" }> }) {
+  const percent = Math.round(work.part * 100);
+  const left = work.left === null ? "" : work.left < 60 ? plural(Math.max(1, Math.ceil(work.left)), "About {count} second left", "About {count} seconds left") : plural(Math.round(work.left / 60), "About {count} minute left", "About {count} minutes left");
+  return (
+    <>
+      <p className="export-percent" translate="no">
+        {percent}%
+      </p>
+      <progress max={100} value={percent} aria-label={t("Making the video")} />
+      <p className="hint" role="status">
+        {left || t("Getting ready")}
+      </p>
+      <p>{t("You can close this window and go on. The video is saved when it is done.")}</p>
+      <div className="buttons">
+        <button type="button" className="button button-quiet" onClick={stopWork}>
+          {t("Stop")}
+        </button>
+      </div>
+    </>
+  );
+}
+
+function Done({ work: { file, address, seconds } }: { work: Extract<Work, { state: "done" }> }) {
+  const { project } = useDesk();
+  const { width, height } = sizeOf(project.shape, 720);
+  const canShare = typeof navigator.canShare === "function" && navigator.canShare({ files: [file] });
+  return (
+    <>
+      {/* biome-ignore lint/a11y/useMediaCaption: the words are part of the picture */}
+      <video src={address} controls playsInline style={{ aspectRatio: `${width} / ${height}` }} />
+      <p>
+        <strong dir="auto" data-user-content="">
+          {file.name}
+        </strong>
+        <span className="export-facts" translate="no">
+          {t("{size}, made in {time}", { size: readableSize(file.size), time: clock(Math.max(1, seconds)) })}
+        </span>
+      </p>
+      <div className="buttons">
+        <button type="button" className="button" onClick={() => save(file, file.name)}>
+          {t("Save again")}
+        </button>
+        {canShare ? (
+          <button type="button" className="button button-quiet" onClick={() => void navigator.share({ files: [file] }).catch(() => undefined)}>
+            <Share2 aria-hidden="true" size={18} />
+            {t("Share")}
+          </button>
+        ) : null}
+        <SendMenu like={{ name: file.name, type: file.type }} make={() => [file]} className="button button-quiet" />
+        <button type="button" className="textbutton" onClick={clearWork}>
+          {t("Make another one")}
+        </button>
+      </div>
+    </>
+  );
+}
