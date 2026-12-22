@@ -408,6 +408,17 @@ header.top .top-sheet a {
 .top-sheet a[aria-current] {
   box-shadow: inset 4px 0 0 var(--coral);
 }
+/* Where popovers are unknown they would all stand open. The menu has a mark for that, sending to other apps is left out. */
+@supports not selector(:popover-open) {
+  .top-sheet {
+    z-index: 60;
+  }
+  .top-sheet:not([data-open]),
+  .k-menu,
+  .button[popovertarget] {
+    display: none;
+  }
+}
 .foot {
   background: var(--deep);
   color: #c6cfee;

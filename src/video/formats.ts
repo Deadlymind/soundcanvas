@@ -27,6 +27,12 @@ export function bitrateFor({ width, height, fps }: Size): number {
   return Math.round(Math.max(2_500_000, Math.min(60_000_000, width * height * (fps > 40 ? 45 : 30) * 0.115)));
 }
 
+/** Bits a second for the sound. */
+export const soundBits = 192_000;
+
+/** What a video weighs at most, in bytes. Encoders may go a little over what they were asked for. */
+export const weightOf = (size: Size, seconds: number): number => ((bitrateFor(size) + soundBits) * 1.1 * seconds) / 8;
+
 /** The H.264 level that allows this many blocks a second. */
 export function levelFor({ width, height, fps }: Size): string {
   const blocks = Math.ceil(width / 16) * Math.ceil(height / 16);
@@ -44,7 +50,7 @@ export function levelFor({ width, height, fps }: Size): string {
 }
 
 const soundRate = 48_000;
-export const aac: AudioEncoderConfig = { codec: "mp4a.40.2", sampleRate: soundRate, numberOfChannels: 2, bitrate: 192_000 };
+export const aac: AudioEncoderConfig = { codec: "mp4a.40.2", sampleRate: soundRate, numberOfChannels: 2, bitrate: soundBits };
 export const opus: AudioEncoderConfig = { codec: "opus", sampleRate: soundRate, numberOfChannels: 2, bitrate: 160_000 };
 
 async function firstVideo(codecs: readonly string[], size: Size): Promise<VideoEncoderConfig | undefined> {

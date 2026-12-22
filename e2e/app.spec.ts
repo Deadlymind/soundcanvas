@@ -142,6 +142,9 @@ async function shortClip(page: Page): Promise<void> {
   await expect(page.getByLabel("End", { exact: true })).toHaveValue("0:26.50");
 }
 
+/** What the window says the video weighs at most, in bytes. */
+const promised = async (sheet: Locator): Promise<number> => Number((await sheet.locator(".export-sum").innerText()).match(/up to ([\d.]+) KB/)?.[1]) * 1000;
+
 /** The video of that clip has its size and length, its sound, and pictures that move. */
 async function isShortClip(page: Page, bytes: Buffer, type: string): Promise<void> {
   const film = await playBack(page, bytes, type);
@@ -653,7 +656,9 @@ test.describe("the editor", () => {
       await expect(sheet.locator(".export-sum")).toContainText("720 × 720");
       await shoot(page, `editor-export-${format.toLowerCase()}`);
       expect(await serious(page)).toEqual([]);
+      const most = await promised(sheet);
       const { name, bytes } = await saved(page, () => button(sheet, "Export video").click(), 150_000);
+      expect(bytes.length).toBeLessThan(most);
       expect(name).toBe(format === "MP4" ? "After midnight.mp4" : "After midnight.webm");
       if (format === "MP4") expect(bytes.toString("latin1", 4, 8)).toBe("ftyp");
       else expect(bytes.subarray(0, 4)).toEqual(Buffer.from([0x1a, 0x45, 0xdf, 0xa3]));
@@ -691,7 +696,9 @@ test.describe("the editor", () => {
     await expect(sheet.getByRole("group", { name: "File" })).toHaveCount(0);
     await pick(sheet, "720p");
     await shoot(page, "editor-export-live");
+    const most = await promised(sheet);
     const { name, bytes } = await saved(page, () => button(sheet, "Export video").click(), 150_000);
+    expect(bytes.length).toBeLessThan(most);
     expect(name).toBe("After midnight.webm");
     await expect(page.getByRole("dialog", { name: "Your video is ready" })).toBeVisible();
     await isShortClip(page, bytes, "video/webm");

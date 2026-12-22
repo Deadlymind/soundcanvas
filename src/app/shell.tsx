@@ -31,13 +31,17 @@ export function Shell({ children }: { children: ReactNode }) {
   );
 }
 
+/** Browsers from before 2024 may not know popovers. There a mark opens the menu. */
+const noPopovers = () => !("popover" in HTMLElement.prototype);
+
 function Top() {
   const here = `${usePathname().replace(/\/$/, "")}/`;
   const { resolvedTheme, setTheme } = useTheme();
   const menu = useRef<HTMLElement>(null);
+  const close = () => (noPopovers() ? menu.current?.removeAttribute("data-open") : menu.current?.togglePopover(false));
   const links = (list: readonly { href: string; title: string }[]) =>
     list.map(({ href, title }) => (
-      <Link key={href} href={href} prefetch={false} aria-current={href === here ? "page" : undefined} onClick={() => menu.current?.togglePopover(false)}>
+      <Link key={href} href={href} prefetch={false} aria-current={href === here ? "page" : undefined} onClick={close}>
         {title}
       </Link>
     ));
@@ -51,7 +55,7 @@ function Top() {
         {links(pages)}
       </nav>
       <div className="top-tools">
-        <button type="button" className="knob top-menu" popoverTarget="pages" aria-label="Menu">
+        <button type="button" className="knob top-menu" popoverTarget="pages" onClick={() => noPopovers() && menu.current?.toggleAttribute("data-open")} aria-label="Menu">
           <Menu aria-hidden="true" size={22} />
         </button>
         <LanguageMenu />

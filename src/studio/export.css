@@ -44,6 +44,10 @@
   min-height: 54px;
   font-size: 18px;
 }
+/* Asking the browser what it can make takes a moment, which is no reason to flicker. */
+.export-go:disabled {
+  transition: background-color 0.15s 0.3s, color 0.15s 0.3s;
+}
 .export-more {
   display: grid;
   gap: 6px;

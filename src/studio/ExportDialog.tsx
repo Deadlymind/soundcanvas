@@ -1,13 +1,13 @@
 "use client";
 import { Share2, X } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { plural, t } from "@/i18n";
 import { readableSize, SendMenu, save, toast } from "@/kit";
 import { player } from "@/sound/player";
 import { fadeAt } from "@/show/show";
 import { clock, fineClock } from "@/ui/time";
 import { useLocale } from "@/use-locale";
-import { bitrateFor, type Format, formatsFor, sizeOf } from "@/video/formats";
+import { type Format, formatsFor, type Size, sizeOf, weightOf } from "@/video/formats";
 import { type Desk, useDesk } from "./desk";
 import { clearWork, freshen, markSeen, startWork, stopWork, useWork, type Work } from "./export-job";
 import { nameFor, pictureFile, soundFile, type Takeaway, wordsFile } from "./extras";
@@ -75,9 +75,9 @@ function Choose({ failed }: { failed: boolean }) {
   const desk = useDesk();
   const { project, clip, song } = desk;
   const [wish, setWish] = useState(wishBefore);
-  const [formats, setFormats] = useState<readonly Format[] | null>(null);
-  const { width, height } = sizeOf(project.shape, wish.lines);
-  const size = { width, height, fps: wish.fps };
+  const size = useMemo(() => ({ ...sizeOf(project.shape, wish.lines), fps: wish.fps }), [project.shape, wish.lines, wish.fps]);
+  // What the browser can make. The last answer stays until the next one is there, or the window would jump.
+  const [answer, setAnswer] = useState<{ size: Size; formats: readonly Format[] } | null>(null);
   const change = (part: Partial<Wish>) => {
     const next = { ...wish, ...part };
     setWish(next);
@@ -89,18 +89,17 @@ function Choose({ failed }: { failed: boolean }) {
   };
   useEffect(() => {
     let active = true;
-    setFormats(null);
-    formatsFor({ width, height, fps: wish.fps }).then(
-      (list) => active && setFormats(list),
-      () => active && setFormats([]),
-    );
+    const keep = (formats: readonly Format[]) => {
+      if (active) setAnswer({ size, formats });
+    };
+    formatsFor(size).then(keep, () => keep([]));
     return () => {
       active = false;
     };
-  }, [width, height, wish.fps]);
+  }, [size]);
+  const formats = answer?.formats;
   const format = formats?.find((one) => one.id === wish.format) ?? formats?.[0];
   const seconds = clip.end - clip.start;
-  const most = ((bitrateFor(size) + 192_000) * seconds) / 8;
 
   return (
     <>
@@ -145,12 +144,12 @@ function Choose({ failed }: { failed: boolean }) {
       />
       <p className="export-sum" translate="no">
         <bdi>
-          {width} × {height}
+          {size.width} × {size.height}
         </bdi>
         <bdi>{fineClock(seconds)}</bdi>
-        <span>{t("up to {size}", { size: readableSize(most) })}</span>
+        <span>{t("up to {size}", { size: readableSize(weightOf(size, seconds)) })}</span>
       </p>
-      <button type="button" className="button export-go" disabled={!song || !format} onClick={() => format && void make(desk, format, size)}>
+      <button type="button" className="button export-go" disabled={!song || !format || answer?.size !== size} onClick={() => format && void make(desk, format, size)}>
         {song ? t("Export video") : t("The song is not ready yet")}
       </button>
       <Others lines={wish.lines} />
@@ -206,7 +205,7 @@ function Kept({ last }: { last: Takeaway | null }) {
   );
 }
 
-async function make(desk: Desk, format: Format, size: { width: number; height: number; fps: number }): Promise<void> {
+async function make(desk: Desk, format: Format, size: Size): Promise<void> {
   const { song, clip, paint, title } = desk;
   if (!song) return;
   // Packing pictures needs the whole device, and the song would stutter.

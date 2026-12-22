@@ -1,6 +1,7 @@
 // The way out for browsers that cannot pack pictures themselves: the clip
 // plays once while a recorder films the canvas. It takes as long as the clip.
 import type { Job } from "./film";
+import { bitrateFor, soundBits } from "./formats";
 import { withLength } from "./webm";
 
 /** The recorder is running for a moment, in seconds, before the sound begins. */
@@ -25,7 +26,7 @@ export async function recordLive({ draw, level, sound, clip, size, format, signa
   source.buffer = buffer;
   source.connect(out);
   const stream = new MediaStream([...canvas.captureStream(size.fps).getVideoTracks(), ...out.stream.getAudioTracks()]);
-  const recorder = new MediaRecorder(stream, { mimeType: format.mime, videoBitsPerSecond: 8_000_000, audioBitsPerSecond: 192_000 });
+  const recorder = new MediaRecorder(stream, { mimeType: format.mime, videoBitsPerSecond: bitrateFor(size), audioBitsPerSecond: soundBits });
   const parts: Blob[] = [];
   recorder.ondataavailable = ({ data }) => {
     if (data.size) parts.push(data);
