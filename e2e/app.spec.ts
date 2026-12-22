@@ -413,6 +413,39 @@ test.describe("the editor", () => {
     await expect(button(page, "Choose a picture")).toBeVisible();
   });
 
+  test("keeps the work of two tabs, each with its own song", async ({ page, context }) => {
+    test.setTimeout(150_000);
+    const second = await context.newPage();
+    for (const [one, name] of [[page, "kettle.wav"], [second, "toaster.wav"]] as const) {
+      await openEditor(one);
+      // What changes in the first second does not count as work.
+      await one.waitForTimeout(1200);
+      await drop(one, [{ ...wav(2), name }]);
+      await expect(one.locator(".bar-song")).toContainText(name, making);
+    }
+    await expect(page.locator(".bar-saved")).toHaveText("Kept on this device");
+    // Both tabs have seen the work of the first one. Now both of them go on.
+    for (const [one, show] of [[page, "Record"], [second, "Terrain"]] as const) {
+      await pick(one, show);
+      await expect(one.locator(".bar-saved")).toHaveText("Saving");
+      await expect(one.locator(".bar-saved")).toHaveText("Kept on this device");
+    }
+    await second.close();
+    await page.reload();
+    await expect(page.locator(".bar-song")).toContainText("toaster.wav");
+    await expect(page.getByRole("radio", { name: "Terrain" })).toBeChecked();
+    await button(page, "Show the other one").click();
+    await expect(page.locator(".bar-song")).toContainText("kettle.wav");
+    await expect(page.getByRole("radio", { name: "Record" })).toBeChecked();
+    // Its song is still there, too.
+    await expect(button(page, "Play")).toBeEnabled(making);
+    await expect(page.locator(".bar-song")).toContainText("kettle.wav");
+    await button(page, "Switch back").click();
+    await expect(page.locator(".bar-song")).toContainText("toaster.wav");
+    await expect(button(page, "Play")).toBeEnabled(making);
+    await expect(page.locator(".bar-song")).toContainText("toaster.wav");
+  });
+
   test("takes title, artist, cover and words out of the song file", async ({ page }) => {
     const problems = watch(page);
     await page.setViewportSize(sizes.desktop);
@@ -950,13 +983,37 @@ test.describe("on a later visit", () => {
 });
 
 test("forgets everything when asked to", async ({ page }) => {
+  /** The names of everything this browser keeps for the app, except the preferences. */
+  const stored = () =>
+    page.evaluate(
+      () =>
+        new Promise<string[]>((resolve, reject) => {
+          const opening = indexedDB.open("loadout");
+          opening.onerror = () => reject(opening.error);
+          opening.onsuccess = () => {
+            const names = opening.result.transaction("drafts").objectStore("drafts").getAllKeys();
+            names.onsuccess = () => resolve(names.result.map(String).sort());
+            opening.result.close();
+          };
+        }),
+    );
   await openEditor(page);
+  await page.waitForTimeout(1200);
+  await drop(page, [{ ...wav(2), name: "kettle.wav" }, png(64, 64, () => [40, 60, 120, 255], "roof.png")]);
+  await expect(page.locator(".filename")).toHaveText("roof.png", making);
+  await expect(page.locator(".bar-saved")).toHaveText("Kept on this device");
+  await expect.poll(stored).toEqual(["soundcanvas", "soundcanvas-picture", "soundcanvas-song"]);
+  // What no longer belongs to the work is not kept either.
+  await button(page, "Use the sample song").click();
+  await expect.poll(stored).toEqual(["soundcanvas", "soundcanvas-picture"]);
+  await tab(page, "Show").click();
   await pick(page, "Record");
-  await expect(page.locator(".bar-saved")).toBeAttached();
-  await page.waitForTimeout(900);
+  await expect(page.locator(".bar-saved")).toHaveText("Saving");
+  await expect(page.locator(".bar-saved")).toHaveText("Kept on this device");
   await page.goto("/privacy/");
   await button(page, "Clear saved work").click();
   await settle(page);
+  expect(await stored()).toEqual([]);
   await shoot(page, "privacy-cleared");
   await page.goto("/editor/");
   await expect(button(page, "Play")).toBeEnabled(making);

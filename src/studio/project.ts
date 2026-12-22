@@ -1,4 +1,5 @@
 // What the editor works on, apart from the big files: everything here can be undone.
+import { asideOf } from "../kit/keep";
 import { sampleId } from "../sound/booth";
 import { songSeconds } from "../sound/score";
 import { firstLook, type Look, lookFrom } from "../show/look";
@@ -7,7 +8,7 @@ import { type ShapeName, shapeNames } from "../video/formats";
 
 export type Clip = { start: number; end: number; fadeIn: number; fadeOut: number };
 export type Project = {
-  /** The song and the picture are kept beside the project, under these ids. */
+  /** The files of the song and the picture are kept beside the project, under these ids. */
   song: { id: string; name: string };
   picture: { id: string; name: string } | null;
   /** Without an own title the one of the song is shown. An empty one is a choice, too. */
@@ -27,7 +28,9 @@ export const draftName = "soundcanvas";
 export const songKey = "soundcanvas-song";
 export const pictureKey = "soundcanvas-picture";
 export const looksKey = "soundcanvas-looks";
-export const draftKeys = [draftName, songKey, pictureKey, looksKey] as const;
+/** Where a second tab has other work, the kit puts one of the two drafts aside. */
+export const draftNames = [draftName, asideOf(draftName)] as const;
+export const everyKey = [...draftNames, songKey, pictureKey, looksKey] as const;
 /** The last choices of the export window. They are small, so they lie in the local storage. */
 export const exportKey = "soundcanvas-export";
 export const draftVersion = 1;

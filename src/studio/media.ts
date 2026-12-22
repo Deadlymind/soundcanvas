@@ -2,12 +2,12 @@
 // them, so an undo step costs nothing and can still bring an old song back.
 import { type Song, songFrom } from "@/sound/booth";
 import { Issue } from "@/sound/issue";
-import { fileName, readKey } from "@/kit";
+import { fileName, readKey, removeKey, writeKey } from "@/kit";
 import { readPicture } from "@/show/backdrop";
 import type { Picture } from "@/show/show";
-import { pictureKey, songKey } from "./project";
+import { draftNames, pictureKey, projectFrom, songKey } from "./project";
 
-export type StoredFile = { id: string; name: string; file: Blob };
+type StoredFile = { id: string; name: string; file: Blob };
 type Report = (part: number) => void;
 
 const songFiles = new Map<string, StoredFile>();
@@ -28,7 +28,6 @@ export function coverOf({ cover, title }: Song): File | undefined {
   return cover && new File([cover], fileName(title, cover.type === "image/jpeg" ? "jpg" : cover.type.slice(6), "cover"), { type: cover.type });
 }
 export const songInHand = (id: string): Song | undefined => songs.find((song) => song.id === id);
-export const songFile = (id: string): StoredFile | undefined => songFiles.get(id);
 
 /** A song this visit has seen, or the one that was kept with the draft. */
 export async function bringSong(id: string, report: Report): Promise<Song> {
@@ -49,7 +48,6 @@ export async function addPicture(file: Blob, name: string): Promise<{ id: string
   return { id, name };
 }
 export const pictureInHand = (id: string): Picture | undefined => pictures.get(id);
-export const pictureFile = (id: string): StoredFile | undefined => pictureFiles.get(id);
 
 export async function bringPicture(id: string): Promise<Picture> {
   const known = pictures.get(id);
@@ -62,7 +60,35 @@ export async function bringPicture(id: string): Promise<Picture> {
   return picture;
 }
 
-async function kept(key: string, id: string): Promise<StoredFile | undefined> {
-  const stored = await readKey<StoredFile>(key).catch(() => undefined);
-  return stored?.id === id && stored.file instanceof Blob ? stored : undefined;
+/** The files kept beside the drafts, newest first. */
+async function filesUnder(key: string): Promise<StoredFile[]> {
+  const stored = await readKey<unknown>(key);
+  return Array.isArray(stored) ? stored.filter((one: Partial<StoredFile> | null) => typeof one?.id === "string" && one.file instanceof Blob) : [];
+}
+const kept = async (key: string, id: string) => (await filesUnder(key).catch(() => [])).find((one) => one.id === id);
+
+/** What did not fit on this device. Nobody tries that again with every change. */
+const tooLarge = new Set<string>();
+
+/**
+ * Keeps the files that are used here beside the drafts, and throws away those that no draft
+ * names any more: another tab may have a draft of its own. Says whether the song had room.
+ */
+export async function keepFiles(song: string, picture: string): Promise<boolean> {
+  // One after the other, also among several tabs: each of them reads the lists before it writes them.
+  await navigator.locks.request("soundcanvas-files", async () => {
+    const drafts = await Promise.all(draftNames.map((name) => readKey<{ value: unknown }>(name)));
+    const projects = drafts.flatMap((draft) => (draft ? [projectFrom(draft.value)] : []));
+    const named = new Set([song, picture, ...projects.flatMap((project) => [project.song.id, project.picture?.id])]);
+    for (const [key, file] of [[songKey, songFiles.get(song)], [pictureKey, pictureFiles.get(picture)]] as const) {
+      const before = await filesUnder(key);
+      const after = before.filter(({ id }) => named.has(id));
+      const fresh = file && !tooLarge.has(file.id) && !after.some(({ id }) => id === file.id) ? file : undefined;
+      if (!fresh && after.length === before.length) continue;
+      if (!fresh) await (after.length ? writeKey(key, after) : removeKey(key));
+      // Where there is no room for more than one, the newest counts.
+      else await writeKey(key, [fresh, ...after]).catch(() => writeKey(key, [fresh]).catch(() => tooLarge.add(fresh.id)));
+    }
+  });
+  return !tooLarge.has(song);
 }

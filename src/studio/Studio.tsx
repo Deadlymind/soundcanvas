@@ -134,9 +134,9 @@ function Bar({ choose, openExport }: { choose: () => void; openExport: () => voi
         <p className="bar-saved" translate="no">
           {t("This browser does not keep drafts")}
         </p>
-      ) : draft.savedAt ? (
+      ) : draft.pending || draft.savedAt ? (
         <p className="bar-saved" translate="no">
-          {t("Kept on this device")}
+          {draft.pending ? t("Saving") : t("Kept on this device")}
         </p>
       ) : null}
       <div className="bar-steps">

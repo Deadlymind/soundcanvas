@@ -3,7 +3,7 @@
 // the song, the picture and everything that follows from them.
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { plural, t } from "@/i18n";
-import { type Draft, removeKey, toast, useDraft, useHistory, writeKey } from "@/kit";
+import { type Draft, toast, useDraft, useHistory } from "@/kit";
 import { type Beats, paced } from "@/sound/beat";
 import { type Heard, type Song, sample, sampleId, sampleIfReady, songFrom, takeOver } from "@/sound/booth";
 import { Issue } from "@/sound/issue";
@@ -21,8 +21,8 @@ import { canvasFonts } from "@/ui/fonts";
 import { tell } from "@/ui/tell";
 import { useLocale } from "@/use-locale";
 import { type ShapeName, shapeNames } from "@/video/formats";
-import { addPicture, bringPicture, bringSong, coverOf, keepSong, pictureFile, pictureInHand, songFile, songInHand } from "./media";
-import { type Clip, draftName, draftVersion, firstProject, fitClip, pictureKey, type Project, projectFrom, songKey } from "./project";
+import { addPicture, bringPicture, bringSong, coverOf, keepFiles, keepSong, pictureInHand, songInHand } from "./media";
+import { type Clip, draftName, draftVersion, firstProject, fitClip, type Project, projectFrom } from "./project";
 import { fromShelf, shelveAll } from "./shelf";
 
 export const panelNames = ["show", "words", "beat", "backdrop", "clip"] as const;
@@ -122,8 +122,6 @@ export function useDeskState(): Desk {
   const [busy, setBusy] = useState<Desk["busy"]>({ name: "", part: 0 });
   const [panel, setPanel] = useState<PanelName>("show");
   const [tapping, setTapping] = useState<Tapping | null>(null);
-  /** What lies in the storage next to the draft. */
-  const kept = useRef({ song: sampleId, picture: "" });
   /** The last file wins when several are opened in a hurry. */
   const turn = useRef(0);
   const opening = useRef(false);
@@ -138,13 +136,13 @@ export function useDeskState(): Desk {
     draftName,
     touched ? value : null,
     (stored) => {
-      const before = projectFrom(stored);
-      kept.current = { song: before.song.id, picture: before.picture?.id ?? "" };
-      reset(before);
+      // It may also be the draft of another tab, in the middle of the work.
+      setTapping(null);
+      reset(projectFrom(stored));
     },
     draftVersion,
   );
-  const { ready, refused } = draft;
+  const { ready, refused, savedAt } = draft;
 
   // Once, after the draft: what the first page hands over, or what the address asks for.
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs once, when the draft has been read
@@ -195,6 +193,8 @@ export function useDeskState(): Desk {
       show(null);
       return;
     }
+    // Until it is here, the old one does not go on.
+    player.pause();
     let active = true;
     const report = (part: number) => {
       if (active) show({ name: called, part });
@@ -221,22 +221,21 @@ export function useDeskState(): Desk {
   const seconds = now?.analysis.seconds ?? (wanted === sampleId ? songSeconds : Math.max(project.clip.end, 1));
   const clip = useMemo(() => fitClip(project.clip, seconds), [project.clip, seconds]);
 
-  // The files are kept beside the draft, and only written when they change.
-  useEffect(() => {
-    if (!ready || refused || kept.current.song === wanted) return;
-    kept.current.song = wanted;
-    const entry = songFile(wanted);
-    if (wanted === sampleId || !entry) void removeKey(songKey).catch(() => undefined);
-    else void writeKey(songKey, entry).catch(() => toast.info(t("This song is too large to be kept in this browser."), { description: t("Open it again next time. Everything else is kept.") }));
-  }, [wanted, ready, refused]);
+  // The files are kept beside the draft, because they are big and seldom change.
   const pictureId = value.picture?.id ?? "";
+  /** The song this device has no room for. */
+  const [unkept, setUnkept] = useState("");
+  // biome-ignore lint/correctness/useExhaustiveDependencies: with every draft that is written, because another tab may have cleared them away
   useEffect(() => {
-    if (!ready || refused || kept.current.picture === pictureId) return;
-    kept.current.picture = pictureId;
-    const entry = pictureFile(pictureId);
-    if (entry) void writeKey(pictureKey, entry).catch(() => undefined);
-    else void removeKey(pictureKey).catch(() => undefined);
-  }, [pictureId, ready, refused]);
+    if (ready && !refused)
+      keepFiles(wanted, pictureId).then(
+        (room) => setUnkept(room ? "" : wanted),
+        () => undefined,
+      );
+  }, [wanted, pictureId, ready, refused, savedAt]);
+  useEffect(() => {
+    if (unkept) toast.info(t("This song is too large to be kept in this browser."), { description: t("Open it again next time. Everything else is kept.") });
+  }, [unkept]);
 
   useEffect(() => {
     if (!pictureId) return;
