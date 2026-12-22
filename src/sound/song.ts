@@ -76,6 +76,8 @@ const chords = [
 ] as const;
 const chordAt = (index: number) => chords[index % 4];
 
+/** Hears how far one player is, from 0 to 1. */
+type Tick = (part: number) => void;
 type Mix = { left: Float32Array; right: Float32Array };
 const mixOf = (length: number): Mix => ({ left: new Float32Array(length), right: new Float32Array(length) });
 
@@ -91,7 +93,7 @@ const has = {
 /** Everything else steps back for a moment when the kick drum hits. */
 const duck = (time: number) => (has.kick(Math.floor(time / bar)) ? 1 - 0.72 * Math.exp(-(time % beat) / 0.1) : 1);
 
-function drums(dry: Mix, wet: Mix, random: () => number): void {
+function drums(dry: Mix, wet: Mix, random: () => number, tick: Tick): void {
   const add = (from: number, seconds: number, make: (t: number, i: number) => number, pan = 0, send = 0) => {
     const start = Math.round(from * rate);
     const end = Math.min(dry.left.length, start + Math.round(seconds * rate));
@@ -151,6 +153,7 @@ function drums(dry: Mix, wet: Mix, random: () => number): void {
         if (loud) for (const part of [0.25, 0.75]) hat(at + part * beat, 0.16, 46, -0.35);
       }
     }
+    tick((index + 1) / bars);
   }
   // The bar before the drop: a roll that gets denser and louder, then a breath of silence.
   for (let step = 0; step < 14; step += 1) {
@@ -229,7 +232,7 @@ function addTone(out: Float32Array, count: number, table: Float32Array, frequenc
   }
 }
 
-function pads(dry: Mix, wet: Mix, random: () => number): void {
+function pads(dry: Mix, wet: Mix, random: () => number, tick: Tick): void {
   const opening = (time: number) => {
     const index = time / bar;
     if (index < 8) return 700 + 60 * index;
@@ -274,10 +277,11 @@ function pads(dry: Mix, wet: Mix, random: () => number): void {
       wet.left[start + i] += x * 0.5;
       wet.right[start + i] += y * 0.5;
     }
+    tick((index + 1) / bars);
   }
 }
 
-function plucks(dry: Mix, wet: Mix, echo: Mix): void {
+function plucks(dry: Mix, wet: Mix, echo: Mix, tick: Tick): void {
   const order = [0, 2, 1, 3, 2, 0, 3, 1];
   for (let index = 0; index < bars - 1; index += 1) {
     const { tones } = chordAt(index);
@@ -311,6 +315,7 @@ function plucks(dry: Mix, wet: Mix, echo: Mix): void {
         echo.right[from + i] += b * 0.4;
       }
     }
+    tick((index + 1) / bars);
   }
 }
 
@@ -326,8 +331,8 @@ const vowels: Record<Vowel, readonly [number, number, number]> = {
   er: [500, 1450, 2300],
 };
 
-function voice(dry: Mix, wet: Mix, echo: Mix, random: () => number): void {
-  for (const { bar: first, words, bend = 0 } of score) {
+function voice(dry: Mix, wet: Mix, echo: Mix, random: () => number, tick: Tick): void {
+  for (const [line, { bar: first, words, bend = 0 }] of score.entries()) {
     const syllables = words.flatMap(([, ...parts]) => parts as Syllable[]);
     const loud = first >= 12;
     const mouth = [new Filter(), new Filter(), new Filter()];
@@ -383,6 +388,7 @@ function voice(dry: Mix, wet: Mix, echo: Mix, random: () => number): void {
         echo.right[where] += value * 0.12;
       }
     }
+    tick((line + 1) / score.length);
   }
 }
 
@@ -406,12 +412,13 @@ function addEcho(send: Mix, dry: Mix, wet: Mix): void {
 }
 
 /** A room around it: eight rings of echoes and four smears per side (after Schroeder and Moorer). */
-function addRoom(send: Mix, dry: Mix, level: number): void {
+function addRoom(send: Mix, dry: Mix, level: number, tick: Tick): void {
   const rings = [1214, 1293, 1390, 1476, 1548, 1623, 1695, 1760];
   const smears = [605, 480, 371, 245];
   for (const [input, output, offset] of [[send.left, dry.left, 0], [send.right, dry.right, 25]] as const) {
     const sum = new Float32Array(input.length);
-    for (const size of rings) {
+    for (const [ring, size] of rings.entries()) {
+      tick((ring / rings.length + (offset ? 1 : 0)) / 2);
       const memory = new Float32Array(size + offset);
       let at = 0;
       let dull = 0;
@@ -445,18 +452,21 @@ export function playSong(report: (part: number) => void = () => undefined): Soun
   const wet = mixOf(length);
   const echo = mixOf(length);
   const random = dice(4711);
-  const players = [
-    () => pads(dry, wet, random),
-    () => plucks(dry, wet, echo),
-    () => voice(dry, wet, echo, random),
-    () => drums(dry, wet, random),
-    () => bassLine(dry),
-    () => addEcho(echo, dry, wet),
-    () => addRoom(wet, dry, 3.2),
+  // Each with the share of the time it takes, so that the progress is even.
+  const players: readonly [share: number, play: (tick: Tick) => void][] = [
+    [0.13, (tick) => pads(dry, wet, random, tick)],
+    [0.21, (tick) => plucks(dry, wet, echo, tick)],
+    [0.3, (tick) => voice(dry, wet, echo, random, tick)],
+    [0.15, (tick) => drums(dry, wet, random, tick)],
+    [0.03, () => bassLine(dry)],
+    [0.02, () => addEcho(echo, dry, wet)],
+    [0.11, (tick) => addRoom(wet, dry, 3.2, tick)],
   ];
-  for (const [i, play] of players.entries()) {
-    play();
-    report((i + 1) / players.length);
+  let done = 0;
+  for (const [share, play] of players) {
+    play((part) => report(done + share * part));
+    done += share;
+    report(done);
   }
   // Loud moments bend instead of breaking, and the end fades away.
   let peak = 0;

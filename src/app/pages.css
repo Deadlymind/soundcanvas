@@ -8,7 +8,7 @@
   font-size: clamp(38px, 6vw, 88px);
   font-weight: 800;
   line-height: 1.02;
-  letter-spacing: -0.045em;
+  letter-spacing: calc(-0.045em * var(--tight));
 }
 .read-lead {
   max-width: 60ch;
@@ -64,7 +64,7 @@
   display: block;
   margin-top: 14px;
   font: 650 20px/1.2 var(--show);
-  letter-spacing: -0.03em;
+  letter-spacing: calc(-0.03em * var(--tight));
 }
 .bill a:hover strong {
   text-decoration: underline;
@@ -105,7 +105,7 @@
   padding-block: 14px;
   cursor: pointer;
   font: 650 clamp(18px, 1.5vw, 21px) / 1.25 var(--show);
-  letter-spacing: -0.03em;
+  letter-spacing: calc(-0.03em * var(--tight));
   list-style: none;
 }
 .ask summary::-webkit-details-marker {

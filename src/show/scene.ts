@@ -2,7 +2,7 @@
 import { t } from "../i18n";
 import { pace } from "../sound/analyse";
 import type { Beats } from "../sound/beat";
-import type { Song } from "../sound/booth";
+import type { Heard } from "../sound/booth";
 import { Ear } from "../sound/ear";
 import type { Look } from "./look";
 import type { Scene } from "./show";
@@ -14,25 +14,29 @@ const noBeats: Beats = { tempo: 0, times: new Float32Array(0), force: new Float3
 export type Staging = Partial<Pick<Scene, "clip" | "title" | "artist" | "lines" | "beats" | "picture" | "middle" | "bare">> & { fonts: Scene["fonts"] };
 
 /** Without a song the show stands still, but it is there. */
-export function sceneOf(song: Song | undefined, look: Look, staging: Staging): Scene {
+export function sceneOf(song: Heard | undefined, look: Look, staging: Staging): Scene {
   return {
     ear: song?.ear ?? quiet,
     analysis: song?.analysis,
     beats: song?.analysis.beats ?? noBeats,
     clip: { start: 0, end: song?.analysis.seconds ?? 48 },
-    title: song ? titleOf(song) : t("After midnight"),
-    artist: song ? artistOf(song) : t("The Upstairs Neighbours"),
+    title: song ? titleOf(song) : "",
+    artist: song ? artistOf(song) : "",
     lines: [] as SungLine[],
     look,
     ...staging,
   };
 }
 
-export const titleOf = (song: Song): string => (song.sample ? t("After midnight") : song.title);
-export const artistOf = (song: Song): string => (song.sample ? t("The Upstairs Neighbours") : song.artist);
+export const titleOf = (song: Heard): string => (song.sample ? t("After midnight") : song.title);
+export const artistOf = (song: Heard): string => (song.sample ? t("The Upstairs Neighbours") : song.artist);
+
+/** The good moment of the sample song, known ahead. */
+export const sampleMoment = 26.1;
 
 /** A moment worth a picture: just after a hard beat in the loudest part. */
-export function goodMoment({ analysis: { loud, beats, seconds } }: Song): number {
+export function goodMoment({ sample, analysis: { loud, beats, seconds } }: Pick<Heard, "sample" | "analysis">): number {
+  if (sample) return sampleMoment;
   const reach = pace;
   let sum = 0;
   let best = 0;

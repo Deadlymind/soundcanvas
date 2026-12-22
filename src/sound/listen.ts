@@ -3,51 +3,37 @@ import type { Analysis } from "./analyse";
 import type { Sound } from "./ear";
 import { thinned } from "./thin";
 
-export type Order = { id: number } & ({ kind: "song" } | { kind: "listen"; sound: Sound });
-export type Reply = { id: number; part?: number; sound?: Sound; analysis?: Analysis; problem?: string };
-export type Heard = { sound: Sound; analysis: Analysis };
+export type Order = { kind: "song" } | { kind: "listen"; sound: Sound };
+export type Reply = { part: number } | { problem: string } | { sound?: Sound; analysis: Analysis };
+type Finding = { sound: Sound; analysis: Analysis };
 type Report = (part: number) => void;
 
-let worker: Worker | undefined;
-let count = 0;
-const open = new Map<number, (reply: Reply) => void>();
-
-function work(): Worker {
-  if (!worker) {
-    worker = new Worker(new URL("./listen.worker.ts", import.meta.url), { type: "module" });
-    worker.onmessage = ({ data }: MessageEvent<Reply>) => open.get(data.id)?.(data);
-    worker.onerror = () => {
-      // Everyone who waits gets an answer, and the next order starts a new worker.
-      for (const [id, give] of open) give({ id, problem: "The worker stopped." });
-      worker = undefined;
-    };
-  }
-  return worker;
-}
-
-function ask(order: { kind: "song" } | { kind: "listen"; sound: Sound }, report?: Report): Promise<Reply> {
-  count += 1;
-  const id = count;
+/** Every order gets a worker of its own, so an own song never waits for the sample. */
+function ask(order: Order, report?: Report, transfer: Transferable[] = []): Promise<{ sound?: Sound; analysis: Analysis }> {
   return new Promise((resolve, reject) => {
-    open.set(id, (reply) => {
-      if (reply.part !== undefined) {
-        report?.(reply.part);
+    const worker = new Worker(new URL("./listen.worker.ts", import.meta.url), { type: "module" });
+    worker.onmessage = ({ data }: MessageEvent<Reply>) => {
+      if ("part" in data) {
+        report?.(data.part);
         return;
       }
-      open.delete(id);
-      if (reply.problem) reject(new Error(reply.problem));
-      else resolve(reply);
-    });
-    const transfer = order.kind === "listen" ? [order.sound.left.buffer, ...(order.sound.right ? [order.sound.right.buffer] : [])] : [];
-    work().postMessage({ id, ...order } satisfies Order, transfer);
+      worker.terminate();
+      if ("problem" in data) reject(new Error(data.problem));
+      else resolve(data);
+    };
+    worker.onerror = () => {
+      worker.terminate();
+      reject(new Error("The worker stopped."));
+    };
+    worker.postMessage(order, transfer);
   });
 }
 
-let sample: Promise<Heard> | undefined;
+let sample: Promise<Finding> | undefined;
 const waiting = new Set<Report>();
 
 /** The song that comes with the app. It is made once per visit, whoever asks first. */
-export function sampleSong(report?: Report): Promise<Heard> {
+export function sampleSong(report?: Report): Promise<Finding> {
   if (report) waiting.add(report);
   sample ??= (async () => {
     const tell: Report = (part) => {
@@ -55,7 +41,7 @@ export function sampleSong(report?: Report): Promise<Heard> {
     };
     try {
       const { sound, analysis } = await ask({ kind: "song" }, tell);
-      if (sound && analysis) return { sound, analysis };
+      if (sound) return { sound, analysis };
     } catch {
       // Without workers the page has to do it itself.
     }
@@ -66,14 +52,15 @@ export function sampleSong(report?: Report): Promise<Heard> {
   sample.catch(() => {
     sample = undefined;
   });
-  return sample.finally(() => report && waiting.delete(report));
+  return sample;
 }
 
 /** Loudness, tones and beats of a whole song. */
 export async function listen(sound: Sound, report?: Report): Promise<Analysis> {
+  const copy = thinned(sound);
   try {
-    const { analysis } = await ask({ kind: "listen", sound: thinned(sound) }, report);
-    if (analysis) return analysis;
+    const { analysis } = await ask({ kind: "listen", sound: copy }, report, [copy.left.buffer, ...(copy.right ? [copy.right.buffer] : [])]);
+    return analysis;
   } catch {
     // Without workers the page has to do it itself.
   }

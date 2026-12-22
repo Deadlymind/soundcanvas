@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { plural, t } from "@/i18n";
 import { player } from "@/sound/player";
 import { limits, type Look, places, wordStyles } from "@/show/look";
+import { wordStyleName } from "@/show/names";
 import { keepTimes, type Line, moveLine, readWords, shifted, unitsOf } from "@/show/words";
 import { pickFile, wordKinds } from "@/ui/pick-file";
 import { onFrame } from "@/ui/ticker";
@@ -14,7 +15,6 @@ import { saveWords } from "../extras";
 import { Choice, Group, Slider, TimeField } from "../fields";
 import { cancelTapping, finish, startTapping, tapBack, tapNow } from "../tapping";
 
-const styleLabel = (style: Look["words"]["style"]) => (style === "follow" ? t("Sing along") : style === "single" ? t("One line at a time") : t("Credits roll"));
 const placeLabel = (place: Look["words"]["place"]) => (place === "top" ? t("Top") : place === "middle" ? t("Middle") : t("Bottom"));
 
 export function WordsPanel() {
@@ -31,7 +31,7 @@ export function WordsPanel() {
           label={t("Style")}
           hideLabel
           value={look.words.style}
-          options={wordStyles.map((style) => ({ value: style, label: styleLabel(style) }))}
+          options={wordStyles.map((style) => ({ value: style, label: wordStyleName(style) }))}
           onChange={(style) => setLook({ words: { ...look.words, style } })}
         />
         <Slider label={t("Size")} value={look.words.size} min={limits.size[0]} max={limits.size[1]} unit="%" onChange={(size) => setLook({ words: { ...look.words, size } }, "word-size")} />

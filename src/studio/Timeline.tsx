@@ -3,8 +3,9 @@
 // ends are dragged, and the words lie on the pavement, where they can be moved.
 import { type KeyboardEvent, type PointerEvent, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import { t } from "@/i18n";
+import { cellPace, tones } from "@/sound/analyse";
 import { player } from "@/sound/player";
-import { type City, cityPaint, drawCity, planCity, sketchOf, unpackSketch } from "@/show/city";
+import { type City, cityPaint, drawCity, planCity, type Sketch, sketchOf, unpackSketch } from "@/show/city";
 import { mix, palettes } from "@/show/colour";
 import { sampleTown } from "@/show/sample-town";
 import { setFont } from "@/show/type";
@@ -24,6 +25,9 @@ const paint = cityPaint(ground, main, second, light);
 const above = 20;
 const below = 10;
 
+/** The street of a song that has not been heard yet: no light, and no house that stands out. */
+const dark: Sketch = { seconds: 1, loud: new Float32Array(cellPace), lit: new Uint8Array(cellPace * tones) };
+
 export type Zoom = { by: (factor: number) => void };
 
 /** A round number of seconds between two marks that leaves room for the writing. */
@@ -33,14 +37,14 @@ export function markEvery(pixelsPerSecond: number, room = 58): number {
 
 export function Timeline({ zoomer }: { zoomer: React.Ref<Zoom> }) {
   const locale = useLocale();
-  const { song, seconds, clip, beats, sung, lines, set, tryOut, settle, tapping, setPanel } = useDesk();
+  const { song, heard, seconds, clip, beats, sung, lines, set, tryOut, settle, tapping, setPanel } = useDesk();
   const scroller = useRef<HTMLDivElement>(null);
   const seek = useRef<HTMLInputElement>(null);
   const layer = useRef<{ canvas: HTMLCanvasElement; made: readonly unknown[] } | null>(null);
   const plan = useRef<{ city: City; made: readonly unknown[] } | null>(null);
   const looked = useRef(0);
   const [zoom, setZoom] = useState(1);
-  const sketch = useMemo(() => (song ? sketchOf(song.analysis) : unpackSketch(sampleTown)), [song]);
+  const sketch = useMemo(() => (song ? sketchOf(song.analysis) : heard ? unpackSketch(sampleTown) : dark), [song, heard]);
 
   const canvas = useCanvas(
     (c, w, h, scale) => {
@@ -238,7 +242,7 @@ export function Timeline({ zoomer }: { zoomer: React.Ref<Zoom> }) {
           max={Math.floor(seconds * 20) / 20}
           step={0.05}
           defaultValue={0}
-          disabled={!song}
+          disabled={!heard}
           aria-label={t("Place in the song")}
           aria-valuetext={clock(0)}
           onChange={(event) => player.seek(Number(event.currentTarget.value))}

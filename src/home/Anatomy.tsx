@@ -1,22 +1,19 @@
 "use client";
 import { Pause, Play } from "lucide-react";
-import { type PointerEvent, useEffect, useMemo, useRef } from "react";
+import { type PointerEvent, useEffect, useRef } from "react";
 import { t } from "@/i18n";
 import { between, cellPace, pace, tones } from "@/sound/analyse";
 import { beatBefore } from "@/sound/beat";
-import { songSeconds } from "@/sound/score";
 import { noteName } from "@/sound/ear";
 import { player } from "@/sound/player";
-import { sketchOf, unpackSketch } from "@/show/city";
 import { mix, palettes } from "@/show/colour";
-import { sampleTown } from "@/show/sample-town";
 import { keepArrows } from "@/ui/keep-arrows";
-import { onFrame, repaint } from "@/ui/ticker";
+import { onFrame } from "@/ui/ticker";
 import { clock } from "@/ui/time";
 import { unseen, useCanvas } from "@/ui/use-canvas";
 import { usePlayer } from "@/ui/use-player";
 import { useLocale } from "@/use-locale";
-import { roomNow, setRoom, toggle, useRoom } from "./room";
+import { goTo, heardNow, lightsOn, momentNow, roomNow, useRoom } from "./room";
 
 const [, main, second, light] = palettes.Midnight;
 const ground = "#070c27";
@@ -32,16 +29,15 @@ const strips = [
 /** Three views of the same six seconds: the wave, the tones and the beat. They are dragged together. */
 export function Anatomy() {
   useLocale();
-  const { song } = useRoom();
+  useRoom();
   const { playing } = usePlayer();
   const numbers = useRef<HTMLDListElement>(null);
   const time = useRef<HTMLInputElement>(null);
-  const seconds = song?.analysis.seconds ?? songSeconds;
-  // Until the song is ready, the notes that came with the page are enough for the wide view.
-  const sketch = useMemo(() => (song ? sketchOf(song.analysis) : unpackSketch(sampleTown)), [song]);
+  const { seconds } = heardNow().analysis;
 
   const canvas = useCanvas((c, w, h) => {
-    const now = player.time;
+    const { analysis, ear } = heardNow();
+    const now = momentNow();
     const each = w / span;
     const x = (at: number) => w / 2 + (at - now) * each;
     const unit = Math.min(w / 760, h / 460);
@@ -57,7 +53,7 @@ export function Anatomy() {
     const step = Math.max(3, 4 * unit);
     c.beginPath();
     for (let at = Math.ceil((from * each) / step) * (step / each); at < to; at += step / each) {
-      const loud = song ? between(song.analysis.loud, pace, at) : between(sketch.loud, cellPace, at);
+      const loud = between(analysis.loud, pace, at);
       const tall = Math.max(1.5 * unit, loud ** 1.5 * (foot - top));
       c.rect(x(at), middle - tall / 2, step * 0.56, tall);
     }
@@ -74,7 +70,7 @@ export function Anatomy() {
         c.beginPath();
         for (let cell = Math.floor(from * cellPace); cell < to * cellPace; cell += 1) {
           for (let tone = (lamp * tones) / 3; tone < ((lamp + 1) * tones) / 3; tone += 1) {
-            const level = song ? song.analysis.cells[cell * tones + tone] : sketch.lit[cell * tones + tone] * 0.8 + 0.1;
+            const level = analysis.cells[cell * tones + tone];
             const grade = level > 0.74 ? 3 : level > 0.58 ? 2 : level > 0.4 ? 1 : 0;
             if (grade === bright) c.rect(x(cell / cellPace) + wide * 0.14, floor - (tone + 1) * storey + storey * 0.16, wide * 0.72, storey * 0.68);
           }
@@ -86,15 +82,13 @@ export function Anatomy() {
     // The beat: one lamp for each.
     const [high, low] = strips[2].map((part) => part * h);
     const line = (high + low) / 2;
-    const beats = song?.analysis.beats;
-    const times = beats?.times ?? Float32Array.from({ length: Math.ceil(seconds * 2) }, (_, i) => i / 2);
+    const { times, force } = analysis.beats;
     c.fillStyle = mix(ground, main, 0.3);
     c.fillRect(Math.max(0, x(0)), line - 0.75 * unit, Math.min(w, x(seconds)) - Math.max(0, x(0)), 1.5 * unit);
     for (const [i, at] of times.entries()) {
       if (at < now - span / 2 - 0.3 || at > now + span / 2 + 0.3) continue;
-      const force = beats?.force[i] ?? 0.8;
       const since = now - at;
-      const r = (6 + 13 * force) * unit;
+      const r = (6 + 13 * force[i]) * unit;
       c.fillStyle = since < 0 ? mix(ground, second, 0.45) : second;
       c.beginPath();
       c.arc(x(at), line, r, 0, Math.PI * 2);
@@ -125,13 +119,8 @@ export function Anatomy() {
     c.lineWidth = 2.6 * unit;
     c.lineJoin = "round";
     c.beginPath();
-    if (song) {
-      const wave = song.ear.wave(now, 0.02, 220);
-      for (const [i, value] of wave.entries()) c.lineTo(w / 2 - r + (i / (wave.length - 1)) * r * 2, middle - Math.max(-1, Math.min(1, value * 1.3)) * r * 0.86);
-    } else {
-      c.moveTo(w / 2 - r, middle);
-      c.lineTo(w / 2 + r, middle);
-    }
+    const wave = ear.wave(now, 0.02, 220);
+    for (const [i, value] of wave.entries()) c.lineTo(w / 2 - r + (i / (wave.length - 1)) * r * 2, middle - Math.max(-1, Math.min(1, value * 1.3)) * r * 0.86);
     c.stroke();
     c.restore();
   });
@@ -140,36 +129,37 @@ export function Anatomy() {
   useEffect(() => {
     let last = -1;
     const show = () => {
-      const { song: now } = roomNow();
-      const at = player.time;
+      const { song } = roomNow();
+      const at = momentNow();
       if (time.current && document.activeElement !== time.current) time.current.value = String(Math.round(at * 10) / 10);
       if (Math.abs(at - last) < 0.1) return;
-      last = at;
       time.current?.setAttribute("aria-valuetext", clock(at));
       const places = numbers.current?.querySelectorAll("output");
-      if (!now || !places) return;
-      const loud = now.ear.loudness(at);
-      places[0].value = loud < -80 ? t("Silence") : `${loud.toFixed(0).replace("-", "−")} dB`;
-      const tone = now.ear.tone(at);
-      places[1].value = tone ? `${Math.round(tone)} Hz, ${noteName(tone)}` : t("Silence");
-      const { beats } = now.analysis;
+      if (!places) return;
+      const { beats } = heardNow().analysis;
       const { index } = beatBefore(beats, at);
       places[2].value = beats.tempo ? t("{count} of {total}, {tempo} a minute", { count: index + 1, total: beats.times.length, tempo: Math.round(beats.tempo) }) : t("No steady beat");
+      // Loudness and tone need the sound itself.
+      if (!song) return;
+      last = at;
+      const loud = song.ear.loudness(at);
+      places[0].value = loud < -80 ? t("Silence") : `${loud.toFixed(0).replace("-", "−")} dB`;
+      const tone = song.ear.tone(at);
+      places[1].value = tone ? `${Math.round(tone)} Hz, ${noteName(tone)}` : t("Silence");
     };
     show();
     return onFrame(show);
   }, []);
 
   const drag = (event: PointerEvent<HTMLCanvasElement>) => {
-    if (!player.loaded || event.button !== 0) return;
+    if (event.button !== 0) return;
     const area = event.currentTarget;
     const { clientX, pointerId } = event;
-    const from = player.time;
+    const from = momentNow();
     const was = player.playing;
     player.pause();
-    setRoom({ on: true });
     area.setPointerCapture(pointerId);
-    const move = (now: globalThis.PointerEvent) => player.seek(from - ((now.clientX - clientX) / area.clientWidth) * span);
+    const move = (now: globalThis.PointerEvent) => goTo(from - ((now.clientX - clientX) / area.clientWidth) * span);
     const drop = () => {
       area.removeEventListener("pointermove", move);
       area.removeEventListener("pointerup", drop);
@@ -213,7 +203,7 @@ export function Anatomy() {
       <div className="anatomy-panel">
         <canvas ref={canvas} {...unseen} onPointerDown={drag} />
         <div className="anatomy-time">
-          <button type="button" className="knob knob-lit" onClick={toggle} aria-label={playing ? t("Pause") : t("Play")}>
+          <button type="button" className="knob knob-lit" onClick={() => (playing ? player.pause() : void lightsOn(momentNow()))} aria-label={playing ? t("Pause") : t("Play")}>
             {playing ? <Pause aria-hidden="true" fill="currentColor" strokeWidth={0} /> : <Play aria-hidden="true" fill="currentColor" strokeWidth={0} />}
           </button>
           <input
@@ -223,15 +213,10 @@ export function Anatomy() {
             max={Math.floor(seconds * 10) / 10}
             step={0.1}
             defaultValue={0}
-            disabled={!song}
             aria-label={t("Place in the song")}
             aria-valuetext={clock(0)}
             onKeyDown={keepArrows}
-            onChange={(event) => {
-              player.seek(Number(event.currentTarget.value));
-              setRoom({ on: true });
-              repaint();
-            }}
+            onChange={(event) => goTo(Number(event.currentTarget.value))}
           />
         </div>
       </div>

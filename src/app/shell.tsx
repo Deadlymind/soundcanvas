@@ -37,7 +37,7 @@ function Top() {
   const menu = useRef<HTMLElement>(null);
   const links = (list: readonly { href: string; title: string }[]) =>
     list.map(({ href, title }) => (
-      <Link key={href} href={href} prefetch={false} aria-current={href === here ? "page" : undefined} onClick={() => menu.current?.hidePopover()}>
+      <Link key={href} href={href} prefetch={false} aria-current={href === here ? "page" : undefined} onClick={() => menu.current?.togglePopover(false)}>
         {title}
       </Link>
     ));

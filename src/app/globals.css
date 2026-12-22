@@ -16,6 +16,8 @@
 :root {
   --show: var(--font-show), "Show Stand-in", "Loadout Script", system-ui, sans-serif;
   --text: var(--font-text), "Loadout Script", system-ui, sans-serif;
+  /* Large type stands closer together, except where letters join or carry signs. */
+  --tight: 1;
   --night: #0b1238;
   --deep: #070c27;
   --coral: #ff5d5d;
@@ -64,6 +66,10 @@
   color-scheme: dark;
 }
 
+:root:is(:lang(ar), :lang(ur), :lang(fa), :lang(hi), :lang(bn), :lang(th)) {
+  --tight: 0;
+}
+
 *,
 ::before,
 ::after {
@@ -72,8 +78,6 @@
 html {
   -webkit-text-size-adjust: 100%;
   scroll-padding-top: 24px;
-  /* A page without a scroll bar stands where one with a scroll bar stands. */
-  scrollbar-gutter: stable;
   background: var(--deep);
 }
 body {
@@ -95,7 +99,7 @@ h2 {
   font-size: clamp(30px, 3.9vw, 58px);
   font-weight: 700;
   line-height: 1.06;
-  letter-spacing: -0.035em;
+  letter-spacing: calc(-0.035em * var(--tight));
 }
 p {
   margin: 0;
@@ -311,7 +315,7 @@ input[type="range"]:disabled {
   gap: 11px;
   margin-inline-end: clamp(12px, 2.4vw, 36px);
   font: 700 17px/1 var(--show);
-  letter-spacing: -0.03em;
+  letter-spacing: calc(-0.03em * var(--tight));
   text-decoration: none;
 }
 .brand img {
@@ -453,6 +457,9 @@ header.top .top-sheet a {
   }
   .foot {
     padding-block: 28px 36px;
+  }
+  .foot p {
+    flex-basis: 100%;
   }
 }
 @media (prefers-reduced-motion: reduce) {

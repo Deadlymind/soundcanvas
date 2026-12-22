@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { sampleTown } from "../show/sample-town";
 import { sketchOf, unpackSketch } from "../show/city";
+import { sampleNotes } from "../show/notes";
+import { sampleTown } from "../show/sample-town";
 import { sampleLines } from "../show/sample-words";
+import { goodMoment, sampleMoment } from "../show/scene";
 import { analyse } from "./analyse";
+import { Ear } from "./ear";
 import { songSeconds } from "./score";
 import { playSong, rate } from "./song";
 import { thinned } from "./thin";
@@ -45,6 +48,21 @@ describe("the sample song", () => {
     let other = 0;
     for (const [i, lit] of now.lit.entries()) if (lit !== kept.lit[i]) other += 1;
     expect(other / now.lit.length).toBeLessThan(0.01);
+  });
+
+  it("is close to the notes that stand in for it at first", () => {
+    const { ear, analysis: notes } = sampleNotes();
+    const real = new Ear(sound, analysis.lift);
+    expect(notes.beats.times).toHaveLength(analysis.beats.times.length);
+    expect(notes.loud.length).toBe(analysis.loud.length);
+    let off = 0;
+    const times = [2.1, 9.1, 15.1, 26.1, 30.6, 36.1, 40.1];
+    for (const time of times) {
+      const heard = real.levels(time, 24);
+      for (const [i, level] of ear.levels(time, 24).entries()) off += Math.abs(level - heard[i]) / 24 / times.length;
+    }
+    expect(off).toBeLessThan(0.12);
+    expect(goodMoment({ sample: false, analysis })).toBeCloseTo(sampleMoment, 1);
   });
 
   it("has its words where they are sung", () => {

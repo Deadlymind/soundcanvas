@@ -12,15 +12,15 @@ import { type Desk, useDesk } from "./desk";
 import { clearWork, freshen, markSeen, startWork, stopWork, useWork, type Work } from "./export-job";
 import { nameFor, savePicture, saveSound, saveWords } from "./extras";
 import { Choice } from "./fields";
+import { exportKey } from "./project";
 
 const heights = [720, 1080, 1440, 2160] as const;
 type Wish = { format: Format["id"] | null; lines: (typeof heights)[number]; fps: 30 | 60 };
-const wishKey = "soundcanvas-export";
 const firstWish: Wish = { format: null, lines: 1080, fps: 30 };
 
 function wishBefore(): Wish {
   try {
-    const { format, lines, fps } = JSON.parse(localStorage.getItem(wishKey) ?? "{}") as Partial<Wish>;
+    const { format, lines, fps } = JSON.parse(localStorage.getItem(exportKey) ?? "{}") as Partial<Wish>;
     return { format: format === "mp4" || format === "webm" ? format : null, lines: heights.find((one) => one === lines) ?? firstWish.lines, fps: fps === 60 ? 60 : 30 };
   } catch {
     return firstWish;
@@ -82,7 +82,7 @@ function Choose({ failed }: { failed: boolean }) {
     const next = { ...wish, ...part };
     setWish(next);
     try {
-      localStorage.setItem(wishKey, JSON.stringify(next));
+      localStorage.setItem(exportKey, JSON.stringify(next));
     } catch {
       // Then the choice lasts as long as this window.
     }

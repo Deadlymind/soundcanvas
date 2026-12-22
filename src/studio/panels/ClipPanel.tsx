@@ -2,14 +2,14 @@
 import { t } from "@/i18n";
 import { player } from "@/sound/player";
 import { strongest } from "@/sound/strongest";
+import { shapeName } from "@/show/names";
 import { keepArrows } from "@/ui/keep-arrows";
 import { useLocale } from "@/use-locale";
-import { type ShapeName, shapeNames, shapes } from "@/video/formats";
+import { shapeNames, shapes } from "@/video/formats";
 import { useDesk } from "../desk";
 import { Group, Slider, TimeField } from "../fields";
 import { type Clip, fitClip, shortest } from "../project";
 
-export const shapeLabel = (shape: ShapeName): string => (shape === "wide" ? t("Wide") : shape === "square" ? t("Square") : shape === "tall" ? t("Tall") : t("Portrait"));
 const lengths = [15, 30, 60];
 
 export function ClipPanel() {
@@ -33,7 +33,7 @@ export function ClipPanel() {
               <input type="radio" name="shape" checked={project.shape === shape} onChange={() => set((now) => ({ ...now, shape }))} onKeyDown={keepArrows} />
               <i style={{ aspectRatio: `${shapes[shape][0]} / ${shapes[shape][1]}` }} aria-hidden="true" />
               <span translate="no">
-                {shapeLabel(shape)} <bdi>{shapes[shape].join(":")}</bdi>
+                {shapeName(shape)} <bdi>{shapes[shape].join(":")}</bdi>
               </span>
             </label>
           ))}

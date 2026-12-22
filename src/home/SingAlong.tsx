@@ -1,13 +1,14 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { t } from "@/i18n";
 import { hand, sample, sampleIfReady } from "@/sound/booth";
 import { player } from "@/sound/player";
 import { palettes } from "@/show/colour";
 import { firstLook, type Look, wordStyles } from "@/show/look";
 import { sampleLines } from "@/show/sample-words";
-import { sceneOf } from "@/show/scene";
+import { wordStyleName } from "@/show/names";
+import { sampleNotes } from "@/show/notes";
+import { sampleMoment, sceneOf } from "@/show/scene";
 import { drawShow } from "@/show/show";
 import { lineAt, singingTimes, sung, timedOf } from "@/show/words";
 import { canvasFonts } from "@/ui/fonts";
@@ -16,11 +17,7 @@ import { onFrame } from "@/ui/ticker";
 import { clock } from "@/ui/time";
 import { unseen, useCanvas } from "@/ui/use-canvas";
 import { useLocale } from "@/use-locale";
-import { lightsOn, roomNow, seat, useRoom } from "./room";
-
-export function wordStyleName(style: Look["words"]["style"]): string {
-  return style === "follow" ? t("Sing along") : style === "single" ? t("One line at a time") : t("Credits roll");
-}
+import { heardNow, lightsOn, momentNow, roomNow, seat, useRoom } from "./room";
 
 const looks = Object.fromEntries(
   wordStyles.map((style) => [
@@ -32,7 +29,7 @@ const looks = Object.fromEntries(
 /** The words of the sample song. A click on a line sings it. */
 export function SingAlong() {
   const locale = useLocale();
-  const { song, on } = useRoom();
+  const { song } = useRoom();
   const [style, setStyle] = useState<Look["words"]["style"]>("follow");
   const list = useRef<HTMLOListElement>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: the words are translated, so they change with the language
@@ -40,8 +37,9 @@ export function SingAlong() {
   const own = Boolean(song && !song.sample);
 
   const canvas = useCanvas((c, w, h) => {
-    const time = own || !on ? 26 : player.time;
-    drawShow(c, w, h, sceneOf(own ? sampleIfReady() : song, looks[style], { fonts: canvasFonts(), lines }), time);
+    // An own song has no words yet, so the sample goes on singing here.
+    const heard = own ? (sampleIfReady() ?? sampleNotes()) : heardNow();
+    drawShow(c, w, h, sceneOf(heard, looks[style], { fonts: canvasFonts(), lines }), own ? sampleMoment : momentNow());
   });
 
   // The list lights up with the song, word by word.

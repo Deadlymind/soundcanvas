@@ -203,6 +203,17 @@
   height: 52px;
   margin-inline: 4px;
 }
+/* The moon gets full while the sample song is being made. */
+.transport-play[data-tuning]:disabled {
+  opacity: 1;
+  background: linear-gradient(to right, var(--lemon) var(--part), #29336c var(--part));
+}
+[dir="rtl"] .transport-play[data-tuning] {
+  transform: scaleX(-1);
+}
+.transport-play[data-tuning] svg {
+  visibility: hidden;
+}
 .transport-time {
   display: flex;
   gap: 8px;
@@ -251,7 +262,7 @@
 
 /* The street. Its ends are handles, and the words lie on the pavement. */
 .time {
-  --street: 96px;
+  --street: clamp(84px, 11.5svh, 150px);
   --grip: 14px;
   container-type: inline-size;
   position: relative;
@@ -277,6 +288,9 @@
   inset: 0 0 auto;
   width: 100%;
   height: var(--street) !important;
+}
+.time .time-seek,
+.time .time-seek:disabled {
   opacity: 0;
 }
 .time-seek::-webkit-slider-thumb {
@@ -418,7 +432,7 @@
   font-size: 18px;
   font-weight: 700;
   line-height: 1.25;
-  letter-spacing: -0.03em;
+  letter-spacing: calc(-0.03em * var(--tight));
 }
 .group > p {
   line-height: 1.45;
@@ -881,7 +895,7 @@
 }
 .tap-now {
   font: 700 25px/1.2 var(--show);
-  letter-spacing: -0.03em;
+  letter-spacing: calc(-0.03em * var(--tight));
   text-wrap: balance;
   overflow-wrap: anywhere;
 }
@@ -903,7 +917,7 @@
   background: var(--lemon);
   color: var(--night);
   font: 800 34px/1 var(--show);
-  letter-spacing: -0.04em;
+  letter-spacing: calc(-0.04em * var(--tight));
   touch-action: manipulation;
   user-select: none;
   -webkit-user-select: none;
@@ -936,7 +950,7 @@
 }
 .tempo {
   font: 650 17px/1.3 var(--show);
-  letter-spacing: -0.03em;
+  letter-spacing: calc(-0.03em * var(--tight));
   font-variant-numeric: tabular-nums;
 }
 .drop {
@@ -1059,7 +1073,7 @@
 }
 .export h3 {
   font-size: 17px;
-  letter-spacing: -0.03em;
+  letter-spacing: calc(-0.03em * var(--tight));
 }
 .export .hint {
   margin-top: -8px;
@@ -1087,7 +1101,7 @@
 }
 .export-percent {
   font: 800 72px/1 var(--show);
-  letter-spacing: -0.05em;
+  letter-spacing: calc(-0.05em * var(--tight));
   font-variant-numeric: tabular-nums;
 }
 .export progress {
@@ -1191,10 +1205,15 @@
   }
 }
 @media (max-width: 699px) {
+  /* A phone has its own buttons for the volume, and the picture can be saved in the export window. */
   .bar-song,
-  .transport-volume input,
-  .transport-gap ~ .transport-zoom:first-of-type {
+  .transport-volume,
+  .transport-save {
     display: none;
+  }
+  .transport-tuning {
+    position: absolute;
+    clip-path: inset(50%);
   }
   .bar-open {
     width: 44px;
@@ -1276,5 +1295,10 @@
   }
   .export-body {
     padding: 18px 20px 28px;
+  }
+}
+@media (max-width: 379px) {
+  .transport-full {
+    display: none;
   }
 }

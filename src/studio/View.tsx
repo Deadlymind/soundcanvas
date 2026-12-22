@@ -64,12 +64,14 @@ export function View({ frame }: { frame: RefObject<HTMLDivElement | null> }) {
     <div className="view" ref={frame} style={{ "--ratio": x / y } as React.CSSProperties}>
       <div className="view-frame" style={{ aspectRatio: `${x} / ${y}` }} data-movable={movable ? "" : undefined}>
         <canvas ref={canvas} role="img" aria-label={t("The video at this moment")} onPointerDown={push} />
-        {busy !== null ? (
-          <div className="view-busy" role="status">
-            <span className="view-moon" style={{ "--part": `${Math.round(busy * 100)}%` } as React.CSSProperties} aria-hidden="true" />
-            <p translate="no">{song || !project.song.name ? t("Tuning up") : t("Listening to {name}", { name: project.song.name })}</p>
-            <p className="view-part" translate="no">
-              {Math.round(busy * 100)}%
+        {busy?.name ? (
+          <div className="view-busy">
+            <span className="view-moon" style={{ "--part": `${Math.round(busy.part * 100)}%` } as React.CSSProperties} aria-hidden="true" />
+            <p id="listening" role="status" translate="no">
+              {t("Listening to {name}", { name: busy.name })}
+            </p>
+            <p className="view-part" role="progressbar" aria-labelledby="listening" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(busy.part * 100)} translate="no">
+              {Math.round(busy.part * 100)}%
             </p>
           </div>
         ) : null}
@@ -81,11 +83,14 @@ export function View({ frame }: { frame: RefObject<HTMLDivElement | null> }) {
 export function Transport({ frame, children }: { frame: RefObject<HTMLDivElement | null>; children?: React.ReactNode }) {
   useLocale();
   const desk = useDesk();
-  const { clip, song, tapping } = desk;
+  const { clip, song, heard, busy, tapping } = desk;
   const { playing, loop, volume } = usePlayer();
   const clock = useRef<HTMLSpanElement>(null);
   const [before, setBefore] = useState(1);
   const [full, setFull] = useState(false);
+  // While the sample song is being made, the moon of the play button gets full.
+  const tuning = Boolean(busy && !busy.name);
+  const percent = Math.round((busy?.part ?? 1) * 100);
   useEffect(() => setFull(document.fullscreenEnabled === true), []);
 
   // The running time and the fades of the sound, with every picture.
@@ -105,18 +110,33 @@ export function Transport({ frame, children }: { frame: RefObject<HTMLDivElement
 
   return (
     <div className="transport">
-      <button type="button" className="knob" onClick={() => player.seek(clip.start)} aria-label={t("Go to the start")} disabled={!song}>
+      <button type="button" className="knob" onClick={() => player.seek(clip.start)} aria-label={t("Go to the start")} disabled={!heard}>
         <SkipBack aria-hidden="true" size={20} fill="currentColor" />
       </button>
-      <button type="button" className="knob knob-lit transport-play" onClick={playOrPause} aria-label={playing ? t("Pause") : t("Play")} disabled={!song || Boolean(tapping)}>
+      <button
+        type="button"
+        className="knob knob-lit transport-play"
+        style={{ "--part": `${percent}%` } as React.CSSProperties}
+        data-tuning={tuning ? "" : undefined}
+        onClick={playOrPause}
+        aria-label={playing ? t("Pause") : t("Play")}
+        disabled={!song || Boolean(tapping)}
+      >
         {playing ? <Pause aria-hidden="true" size={24} fill="currentColor" strokeWidth={0} /> : <Play aria-hidden="true" size={24} fill="currentColor" strokeWidth={0} />}
       </button>
-      <p className="transport-time" dir="ltr" translate="no">
-        <span ref={clock} data-user-content="">
-          0:00.0
-        </span>
-        <span className="transport-end">/ {fineClock(clip.end)}</span>
-      </p>
+      {tuning ? (
+        <p className="transport-time" role="progressbar" aria-label={t("Tuning up")} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent} translate="no">
+          <span className="transport-tuning">{t("Tuning up")}</span>
+          <span>{percent}%</span>
+        </p>
+      ) : (
+        <p className="transport-time" dir="ltr" translate="no">
+          <span ref={clock} data-user-content="">
+            {fineClock(player.time)}
+          </span>
+          <span className="transport-end">/ {fineClock(clip.end)}</span>
+        </p>
+      )}
       <button type="button" className="knob" aria-pressed={loop} onClick={() => player.setLoop(!loop)} aria-label={t("Repeat the clip")} disabled={Boolean(tapping)}>
         <Repeat aria-hidden="true" size={20} />
       </button>
@@ -136,11 +156,11 @@ export function Transport({ frame, children }: { frame: RefObject<HTMLDivElement
       </div>
       <span className="transport-gap" />
       {children}
-      <button type="button" className="knob" onClick={() => void savePicture(desk)} aria-label={t("Save this picture")} disabled={!song}>
+      <button type="button" className="knob transport-save" onClick={() => void savePicture(desk)} aria-label={t("Save this picture")} disabled={!song}>
         <Camera aria-hidden="true" size={20} />
       </button>
       {full ? (
-        <button type="button" className="knob" onClick={() => void frame.current?.requestFullscreen().catch(() => undefined)} aria-label={t("Full screen")}>
+        <button type="button" className="knob transport-full" onClick={() => void frame.current?.requestFullscreen().catch(() => undefined)} aria-label={t("Full screen")}>
           <Maximize aria-hidden="true" size={20} />
         </button>
       ) : null}

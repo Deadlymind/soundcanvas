@@ -11,7 +11,7 @@ import { palettes } from "@/show/colour";
 import { firstLook, type Look, styleNames } from "@/show/look";
 import { showName } from "@/show/names";
 import { sampleLines } from "@/show/sample-words";
-import { goodMoment, sceneOf } from "@/show/scene";
+import { sceneOf } from "@/show/scene";
 import { drawShow } from "@/show/show";
 import { sampleTown } from "@/show/sample-town";
 import { setFont } from "@/show/type";
@@ -25,7 +25,7 @@ import { unseen, useCanvas } from "@/ui/use-canvas";
 import { usePlayer } from "@/ui/use-player";
 import { useLocale } from "@/use-locale";
 import { Headline } from "./Headline";
-import { lightsOn, openOwn, roomNow, setRoom, showAt, toggle, turnTo, useRoom } from "./room";
+import { goTo, heardNow, lightsOn, momentNow, openOwn, roomNow, setRoom, showAt, toggle, turnTo, useRoom } from "./room";
 
 const [ground, main, second, light] = palettes.Midnight;
 const looks: Record<string, Look> = Object.fromEntries(styleNames.map((style) => [style, { ...firstLook, style, dust: true, beat: { effect: "zoom", strength: 35, every: 1 } }]));
@@ -38,7 +38,7 @@ export function Stage() {
   const room = useRoom();
   usePlayer();
   const calm = useCalm();
-  const { song, on, busy, show } = room;
+  const { song, on, begun, busy, show } = room;
   const { playing } = player;
   const stage = useRef<HTMLElement>(null);
   const spot = useRef({ x: 0.5, y: 0.5 });
@@ -63,7 +63,7 @@ export function Stage() {
       const town = stage.current?.querySelector(".stage-town")?.getBoundingClientRect();
       if (!box || !words || !town) return;
       const wide = box.width > 860;
-      spot.current = wide ? { x: rtl() ? 0.3 : 0.7, y: (town.top + 30 - box.top) / 2 / box.height + 0.06 } : { x: 0.5, y: ((words.bottom + town.top + 44) / 2 - box.top) / box.height };
+      spot.current = wide ? { x: rtl() ? 0.27 : 0.73, y: (town.top + 30 - box.top) / 2 / box.height + 0.06 } : { x: 0.5, y: ((words.bottom + town.top + 44) / 2 - box.top) / box.height };
       stage.current?.style.setProperty("--spot", `${spot.current.x * 100}%`);
       repaint();
     };
@@ -75,18 +75,12 @@ export function Stage() {
     return () => watch.disconnect();
   }, []);
 
-  /** The moment to draw: where the song is, or a good one while it has not begun. */
-  const moment = useCallback(() => {
-    const now = roomNow();
-    return now.song && player.loaded && (player.playing || player.time > 0) ? player.time : now.song ? goodMoment(now.song) : 0;
-  }, []);
-
   const sky = useCanvas((c, w, h) => {
-    const at = moment();
+    const at = momentNow();
     const paint = (index: number) => {
       const look = looks[showAt(index)];
       // The letters sing. In front of a headline there is no room for more words.
-      drawShow(c, w, h, sceneOf(song, look, { fonts: canvasFonts(), middle: spot.current, bare: true, lines: look.style === "letters" ? lines : [] }), at);
+      drawShow(c, w, h, sceneOf(heardNow(), look, { fonts: canvasFonts(), middle: spot.current, bare: true, lines: look.style === "letters" ? lines : [] }), at);
     };
     const { current } = wipe;
     if (!on && !current) {
@@ -128,10 +122,9 @@ export function Stage() {
       c.scale(scale, scale);
       const room0 = 34;
       const city = planCity(sketch, width, height - room0, width > 700 ? 29 : 17);
-      const started = on && (player.playing || player.time > 0);
-      const done = started ? player.time / seconds : 1;
+      const done = begun ? player.time / seconds : 1;
       drawCity(c, city, cityPaint(ground, main, second, light), { floor: height, done });
-      const mark = hover.current ?? (started ? done : null);
+      const mark = hover.current ?? (begun ? done : null);
       if (mark !== null) {
         // A lamp on the roof shows the place in the song.
         const house = city.houses[Math.min(city.houses.length - 1, Math.floor(mark * city.houses.length))];
@@ -290,11 +283,7 @@ export function Stage() {
           defaultValue={0}
           aria-valuetext={clock(0)}
           onKeyDown={keepArrows}
-          onChange={(event) => {
-            const at = Number(event.currentTarget.value);
-            if (player.loaded) player.seek(at);
-            if (roomNow().song) setRoom({ on: true });
-          }}
+          onChange={(event) => goTo(Number(event.currentTarget.value))}
           onPointerUp={(event) => {
             // A click on a house starts the song there.
             if (!player.playing) void lightsOn(Number(event.currentTarget.value));

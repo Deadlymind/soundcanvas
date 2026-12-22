@@ -20,6 +20,9 @@ export type Song = {
   ear: Ear;
 };
 
+/** What the pictures need of a song. */
+export type Heard = Pick<Song, "sample" | "title" | "artist" | "analysis" | "ear">;
+
 export const sampleId = "after-midnight";
 export const sampleTitle = "After midnight";
 export const sampleArtist = "The Upstairs Neighbours";
@@ -28,9 +31,11 @@ type Report = (part: number) => void;
 let ready: Promise<Song> | undefined;
 let sampleNow: Song | undefined;
 
-/** The song that comes with the app. Made once per visit. */
+/** The song that comes with the app. Made once per visit, and everyone who waits hears how far it is. */
 export function sample(report?: Report): Promise<Song> {
-  ready ??= sampleSong(report).then(({ sound, analysis }) => {
+  if (sampleNow) return Promise.resolve(sampleNow);
+  const made = sampleSong(report);
+  ready ??= made.then(({ sound, analysis }) => {
     const buffer = bufferOf(sound);
     sampleNow = { id: sampleId, name: "", title: sampleTitle, artist: sampleArtist, sample: true, buffer, sound, analysis, ear: new Ear(sound, analysis.lift) };
     return sampleNow;

@@ -1,0 +1,571 @@
+// The journeys of SoundCanvas: the night show on the first page, and a whole
+// video from the song to the finished file in the editor.
+import { readFileSync } from "node:fs";
+import AxeBuilder from "@axe-core/playwright";
+import { expect, type Locator, type Page, test } from "@playwright/test";
+import { png, type Sample, samples } from "./samples";
+import { overflow, settle, shoot, sizes, watch } from "./site";
+
+/** The first moments of the sample song are made on the device, which takes a while on a busy machine. */
+const making = { timeout: 40_000 };
+
+const button = (page: Page | Locator, name: string | RegExp) => page.getByRole("button", { name, exact: typeof name === "string" });
+const tab = (page: Page, name: string) => page.getByRole("tab", { name, exact: true });
+/** Radios are drawn by their labels, so the label is what a hand would press. */
+const pick = (area: Page | Locator, name: string) => area.getByRole("radio", { name, exact: true }).check({ force: true });
+
+/** Chooses files in the window that `act` opens. */
+async function choose(page: Page, act: () => Promise<void>, files: Sample | Sample[]): Promise<void> {
+  const [chooser] = await Promise.all([page.waitForEvent("filechooser"), act()]);
+  await chooser.setFiles(files);
+}
+
+/** What `act` saves to the disk. */
+async function saved(page: Page, act: () => Promise<void>, timeout = 60_000): Promise<{ name: string; bytes: Buffer }> {
+  const [file] = await Promise.all([page.waitForEvent("download", { timeout }), act()]);
+  return { name: file.suggestedFilename(), bytes: readFileSync(await file.path()) };
+}
+
+/** The picture on a canvas as 12 × 8 colours: enough to tell whether something changed. */
+const seen = (canvas: Locator): Promise<number[]> =>
+  canvas.evaluate((element) => {
+    const small = document.createElement("canvas");
+    small.width = 12;
+    small.height = 8;
+    const c = small.getContext("2d", { willReadFrequently: true });
+    c?.drawImage(element as HTMLCanvasElement, 0, 0, 12, 8);
+    return [...(c?.getImageData(0, 0, 12, 8).data ?? [])];
+  });
+const apart = (a: readonly number[], b: readonly number[]) => a.reduce((sum, value, i) => sum + Math.abs(value - b[i]), 0) / a.length;
+
+const stage = (page: Page) => page.locator(".view-frame canvas");
+const video = (page: Page) => page.locator(".view");
+
+async function openEditor(page: Page, address = "/editor/"): Promise<void> {
+  await page.goto(address);
+  await expect(button(page, "Play")).toBeEnabled(making);
+  await expect(page.locator(".view-busy")).toHaveCount(0);
+  await settle(page);
+}
+
+const serious = async (page: Page): Promise<string[]> => {
+  const { violations } = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
+  return violations.filter(({ impact }) => impact === "serious" || impact === "critical").map((found) => `${found.id}: ${found.nodes.slice(0, 4).map((node) => `${node.target.join(" ")} ${node.any[0]?.message ?? ""}`).join(" | ")}`);
+};
+
+/** Opens a finished video in the page, the way any player would, and looks and listens. */
+const playBack = (page: Page, bytes: Buffer, type: string) =>
+  page.evaluate(
+    async ({ data, type }) => {
+      const raw = Uint8Array.from(atob(data), (letter) => letter.charCodeAt(0));
+      const video = document.createElement("video");
+      video.muted = true;
+      video.src = URL.createObjectURL(new Blob([raw], { type }));
+      await new Promise((resolve, reject) => {
+        video.onloadeddata = resolve;
+        video.onerror = () => reject(new Error(video.error?.message ?? "The video does not open."));
+      });
+      const shot = async (time: number) => {
+        await new Promise((resolve) => {
+          video.onseeked = resolve;
+          video.currentTime = time;
+        });
+        const canvas = document.createElement("canvas");
+        canvas.width = 16;
+        canvas.height = 9;
+        const c = canvas.getContext("2d") as CanvasRenderingContext2D;
+        c.drawImage(video, 0, 0, 16, 9);
+        return [...c.getImageData(0, 0, 16, 9).data];
+      };
+      const pictures = [await shot(0.2), await shot(video.duration * 0.5), await shot(video.duration * 0.9)];
+      const sound = await new OfflineAudioContext(2, 48_000, 48_000).decodeAudioData(raw.buffer.slice(0));
+      const peak = sound.getChannelData(0).reduce((most, value) => Math.max(most, Math.abs(value)), 0);
+      return { width: video.videoWidth, height: video.videoHeight, seconds: video.duration, sound: sound.duration, peak, pictures };
+    },
+    { data: bytes.toString("base64"), type },
+  );
+
+test.describe("the first page", () => {
+  test("plays its song, and the headline follows the bass", async ({ page }) => {
+    const problems = watch(page);
+    await page.setViewportSize(sizes.desktop);
+    await page.goto("/");
+    await settle(page);
+    const sky = page.locator(".stage-sky");
+    const before = await seen(sky);
+    await button(page, "Sound on").click();
+    await expect(button(page, "Pause").first()).toBeVisible(making);
+    await expect.poll(async () => apart(before, await seen(sky)), { message: "the lights are on" }).toBeGreaterThan(3);
+    const place = page.getByRole("slider", { name: "Place in the song" }).first();
+    await expect.poll(async () => Number(await place.inputValue())).toBeGreaterThan(0.9);
+    const weights = async () => page.locator(".headline [data-word]").evaluateAll((words) => words.map((word) => Number((word as HTMLElement).style.fontWeight || 800)));
+    const heights = new Set<string>();
+    const all: number[] = [];
+    for (let i = 0; i < 12; i += 1) {
+      all.push(...(await weights()));
+      heights.add(String((await page.locator(".headline").boundingBox())?.height));
+      await page.waitForTimeout(90);
+    }
+    expect(Math.max(...all) - Math.min(...all), "light and heavy letters").toBeGreaterThan(200);
+    expect(heights.size, "nothing below the headline moves").toBe(1);
+    await shoot(page, "home-playing");
+    expect(await serious(page)).toEqual([]);
+    expect(problems).toEqual([]);
+  });
+
+  test("changes the show by dragging the sky, and takes it to the editor", async ({ page }) => {
+    await page.setViewportSize(sizes.desktop);
+    await page.goto("/");
+    await settle(page);
+    const name = page.locator(".stage-name");
+    await expect(name).toHaveText("Orbit");
+    await page.mouse.move(1250, 200);
+    await page.mouse.down();
+    await page.mouse.move(800, 210, { steps: 8 });
+    await shoot(page, "home-dragged");
+    await page.mouse.move(640, 210, { steps: 4 });
+    await page.mouse.up();
+    await expect(name).toHaveText("Fireworks");
+    // A click on a house starts the song there.
+    await page.mouse.click(720, 800 - 84);
+    await expect(button(page, "Pause").first()).toBeVisible(making);
+    await expect.poll(async () => Number(await page.getByRole("slider", { name: "Place in the song" }).first().inputValue())).toBeGreaterThan(20);
+    await page.getByRole("link", { name: "Open this show in the editor" }).click();
+    await expect(page).toHaveURL(/\/editor\/$/, { timeout: 20_000 });
+    await expect(page.getByRole("radio", { name: "Fireworks" })).toBeChecked();
+    // The song goes on where it was.
+    await expect(button(page, "Pause")).toBeVisible();
+    await expect.poll(async () => Number(await page.getByRole("slider", { name: "Place in the song" }).inputValue())).toBeGreaterThan(20);
+  });
+
+  test("can be used with the keyboard alone", async ({ page }) => {
+    await page.goto("/");
+    await settle(page);
+    const focused = () => page.evaluate(() => (document.activeElement?.getAttribute("aria-label") ?? document.activeElement?.textContent ?? "").replace(/\s+/g, " ").trim());
+    let steps = 0;
+    while ((await focused()) !== "Sound on" && steps < 25) {
+      await page.keyboard.press("Tab");
+      steps += 1;
+    }
+    expect(await focused()).toBe("Sound on");
+    await page.keyboard.press("Enter");
+    await expect(button(page, "Pause").first()).toBeVisible(making);
+    const name = page.locator(".stage-name");
+    await page.keyboard.press("ArrowRight");
+    await expect(name).toHaveText("Fireworks");
+    await page.keyboard.press("ArrowLeft");
+    await expect(name).toHaveText("Orbit");
+    await page.keyboard.press("Space");
+    await expect(button(page, "Play").first()).toBeVisible();
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Tab");
+    const place = page.getByRole("slider", { name: "Place in the song" }).first();
+    await expect(place).toBeFocused();
+    const before = Number(await place.inputValue());
+    for (let i = 0; i < 8; i += 1) await page.keyboard.press("ArrowRight");
+    await expect.poll(async () => Number(await place.inputValue())).toBeCloseTo(before + 2, 1);
+  });
+
+  test("takes an own song", async ({ page }) => {
+    const problems = watch(page);
+    await page.goto("/");
+    await settle(page);
+    await choose(page, () => button(page, "Choose your song").click(), samples.audio());
+    await expect(button(page, "Pause").first()).toBeVisible(making);
+    await expect(page.getByRole("slider", { name: "Place in the song" }).first()).toHaveAttribute("max", "2");
+    await page.getByRole("link", { name: "Open this show in the editor" }).click();
+    await expect(page.locator(".bar-song")).toContainText("tone.wav");
+    await expect(page.getByLabel("Song title")).toHaveValue("tone");
+    expect(problems).toEqual([]);
+  });
+
+  test("shows the same six seconds in three ways", async ({ page }) => {
+    await page.setViewportSize(sizes.desktop);
+    await page.goto("/");
+    const panel = page.locator(".anatomy-panel");
+    const place = panel.getByRole("slider", { name: "Place in the song" });
+    await panel.scrollIntoViewIfNeeded();
+    // It starts at a good moment, not at an empty beginning.
+    await expect.poll(async () => Number(await place.inputValue())).toBeGreaterThan(20);
+    const box = (await panel.locator("canvas").boundingBox()) as { x: number; y: number; width: number; height: number };
+    const drag = async () => {
+      await page.mouse.move(box.x + box.width * 0.9, box.y + box.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(box.x + box.width * 0.1, box.y + box.height / 2, { steps: 6 });
+      await page.mouse.up();
+    };
+    await drag();
+    await drag();
+    await expect.poll(async () => Number(await place.inputValue())).toBeGreaterThan(33);
+    await expect(page.locator(".anatomy-list output").nth(1)).toHaveText(/Hz, [A-G]/, making);
+    await expect(page.locator(".anatomy-list output").nth(2)).toHaveText(/of \d+, 120 a minute/);
+    await shoot(page, "home-anatomy");
+    // The words light up while they are sung.
+    const line = page.locator(".sing-lines li").nth(2);
+    await line.getByRole("button").click();
+    await expect(line).toHaveAttribute("data-now", "", making);
+    await page.waitForTimeout(900);
+    await line.scrollIntoViewIfNeeded();
+    await shoot(page, "home-sing");
+    await page.locator(".house").scrollIntoViewIfNeeded();
+    await page.locator(".house-door").scrollIntoViewIfNeeded();
+    await page.waitForTimeout(300);
+    await shoot(page, "home-windows");
+    await page.getByRole("link", { name: "Tall 9:16" }).click();
+    await expect(page).toHaveURL(/\/editor\/$/, { timeout: 20_000 });
+    await tab(page, "Clip").click();
+    await expect(page.getByRole("radio", { name: /^Tall/ })).toBeChecked();
+  });
+
+  test("plays on a phone", async ({ browser }) => {
+    const context = await browser.newContext({ viewport: sizes.phone, hasTouch: true, isMobile: true, locale: "en-US" });
+    const page = await context.newPage();
+    const problems = watch(page);
+    await page.goto("/");
+    await settle(page);
+    await button(page, "Sound on").tap();
+    await expect(button(page, "Pause").first()).toBeVisible(making);
+    await page.waitForTimeout(1500);
+    await shoot(page, "home-phone-playing");
+    await button(page, "Next show").tap();
+    await expect(page.locator(".stage-name")).toHaveText("Fireworks");
+    await page.waitForTimeout(700);
+    await shoot(page, "home-phone-fireworks");
+    expect(await overflow(page)).toEqual([]);
+    expect(problems).toEqual([]);
+    await context.close();
+  });
+});
+
+test.describe("the editor", () => {
+  test("changes the show, takes it back, and finds it again after a reload", async ({ page }) => {
+    const problems = watch(page);
+    await page.setViewportSize(sizes.desktop);
+    await page.goto("/editor/");
+    // The picture is there before the sound is.
+    await expect.poll(async () => new Set(await seen(stage(page))).size).toBeGreaterThan(20);
+    await openEditor(page);
+    await shoot(page, "editor-ready");
+    const first = await seen(stage(page));
+    await pick(page, "Columns");
+    await expect.poll(async () => apart(first, await seen(stage(page)))).toBeGreaterThan(1);
+    await pick(page.locator(".swatches"), "Tangerine");
+    await expect.poll(async () => page.getByLabel("Background as a hex value").inputValue()).not.toBe("#0b1238");
+    await page.keyboard.press("ControlOrMeta+z");
+    await expect(page.getByLabel("Background as a hex value")).toHaveValue("#0b1238");
+    await button(page, "Undo").click();
+    await expect(page.getByRole("radio", { name: "Orbit" })).toBeChecked();
+    await expect.poll(async () => apart(first, await seen(stage(page))), { message: "the picture is the first one again" }).toBeLessThan(0.5);
+    await button(page, "Redo").click();
+    await expect(page.getByRole("radio", { name: "Columns" })).toBeChecked();
+    await page.getByLabel("Song title").fill("Kettle at three");
+    // Typing is one step, not fifteen.
+    await page.getByLabel("Song title").blur();
+    await expect(page.locator(".bar-saved")).toBeVisible();
+    await page.waitForTimeout(900);
+    await page.reload();
+    await expect(button(page, "Play")).toBeEnabled(making);
+    await expect(page.getByRole("radio", { name: "Columns" })).toBeChecked();
+    await expect(page.getByLabel("Song title")).toHaveValue("Kettle at three");
+    expect(problems).toEqual([]);
+  });
+
+  test("keeps an own song, a picture and the clip in the draft", async ({ page }) => {
+    await page.setViewportSize(sizes.desktop);
+    await openEditor(page);
+    await choose(page, () => button(page, "Open a song").click(), samples.audio());
+    await expect(page.locator(".bar-song")).toContainText("tone.wav");
+    await tab(page, "Backdrop").click();
+    const sky = png(900, 500, (x, y) => [40 + (x * 150) / 900, 60 + (y * 90) / 500, 120 - (x * 60) / 900, 255], "roof.png");
+    await choose(page, () => button(page, "Choose a picture").click(), sky);
+    await expect(page.locator(".filename")).toHaveText("roof.png");
+    const dim = page.getByRole("textbox", { name: "Dimming" });
+    const before = await seen(stage(page));
+    await dim.fill("0");
+    await dim.press("Enter");
+    await expect.poll(async () => apart(before, await seen(stage(page))), { message: "the picture is brighter" }).toBeGreaterThan(4);
+    await shoot(page, "editor-backdrop");
+    await tab(page, "Clip").click();
+    await page.getByLabel("End", { exact: true }).fill("1.5");
+    await page.getByLabel("End", { exact: true }).press("Enter");
+    await expect(page.getByLabel("Length", { exact: true })).toHaveValue("0:01.50");
+    await page.waitForTimeout(1200);
+    await page.reload();
+    await expect(button(page, "Play")).toBeEnabled(making);
+    await expect(page.locator(".bar-song")).toContainText("tone.wav");
+    await tab(page, "Clip").click();
+    await expect(page.getByLabel("End", { exact: true })).toHaveValue("0:01.50");
+    await tab(page, "Backdrop").click();
+    await expect(page.locator(".filename")).toHaveText("roof.png");
+    await button(page, "Remove the picture").click();
+    await expect(button(page, "Choose a picture")).toBeVisible();
+  });
+
+  test("says what is wrong with a file, and how to go on", async ({ page }) => {
+    await openEditor(page);
+    const wrong: Sample = { name: "shopping list.mp3", mimeType: "audio/mpeg", buffer: Buffer.from("milk, bread, a new kettle") };
+    await choose(page, () => button(page, "Open a song").click(), wrong);
+    await expect(page.getByRole("alert").filter({ hasText: "This browser cannot read that sound file" })).toContainText("Save it as MP3, M4A or WAV");
+    // The work goes on with the song that was there.
+    await expect(button(page, "Play")).toBeEnabled();
+    await expect(page.locator(".bar-song")).toContainText("Sample song");
+  });
+
+  test("times words by tapping", async ({ page }) => {
+    const problems = watch(page);
+    await page.setViewportSize(sizes.desktop);
+    await openEditor(page, "/editor/?panel=words");
+    await expect(page).toHaveURL(/\/editor\/$/);
+    await expect(page.locator(".lines li")).toHaveCount(8);
+    await shoot(page, "editor-words");
+    await button(page, "Change the words").click();
+    await page.getByLabel("Words of the song").fill("The kettle knows a song\nIt only has one note\n[Chorus]\nBut what a note it is");
+    await button(page, "Use these words").click();
+    await expect(page.locator(".lines li")).toHaveCount(3);
+    await expect(page.locator(".lines-time").first()).toHaveText("–:–");
+    await button(page, "Tap along").click();
+    const pad = button(page, "Tap");
+    await expect(pad).toBeFocused();
+    await page.waitForTimeout(700);
+    await page.keyboard.press("Space");
+    await expect(page.locator(".tap-now")).toHaveText("It only has one note");
+    await shoot(page, "editor-tapping");
+    await page.waitForTimeout(600);
+    await pad.click();
+    await expect(page.locator(".tap-now")).toHaveText("But what a note it is");
+    await page.waitForTimeout(600);
+    await page.keyboard.press("Space");
+    await expect(page.getByText("Every line has its time").first()).toBeVisible();
+    const times = (await page.locator(".lines-time").allTextContents()).map((text) => Number(text.split(":")[1]));
+    expect(times[0]).toBeGreaterThan(0.3);
+    expect(times[1]).toBeGreaterThan(times[0] + 0.4);
+    expect(times[2]).toBeGreaterThan(times[1] + 0.4);
+    const lrc = await saved(page, () => button(page, "Save as .lrc").click());
+    expect(lrc.name).toMatch(/\.lrc$/);
+    expect(lrc.bytes.toString("utf8")).toMatch(/\[00:0\d\.\d\d\]The kettle knows a song\n/);
+    // One undo takes all of the tapping back, and an .lrc file brings it again.
+    await button(page, "Undo").click();
+    await expect(page.locator(".lines-time").first()).toHaveText("–:–");
+    await choose(page, () => button(page, "Open .lrc, .srt or .vtt").click(), { name: "kettle.lrc", mimeType: "text/plain", buffer: Buffer.concat([lrc.bytes, Buffer.from("\n[00:09.00]One more")]) });
+    await expect(page.locator(".lines li")).toHaveCount(4);
+    await expect(page.locator(".lines-time").last()).toHaveText("0:09.00");
+    // The words are part of the picture.
+    await page.locator(".lines-text").last().click();
+    await page.getByRole("slider", { name: "Place in the song" }).fill("9.8");
+    const beside = await seen(stage(page));
+    await page.getByLabel("Starts at").fill("20");
+    await page.getByLabel("Starts at").press("Enter");
+    await expect.poll(async () => apart(beside, await seen(stage(page))), { message: "the line has left the picture" }).toBeGreaterThan(0.2);
+    expect(problems).toEqual([]);
+  });
+
+  test("sets the clip with the keyboard, and finds the best part", async ({ page }) => {
+    await page.setViewportSize(sizes.desktop);
+    await openEditor(page);
+    await tab(page, "Clip").click();
+    const end = page.getByRole("slider", { name: "End of the clip" });
+    await end.focus();
+    await page.keyboard.press("Shift+ArrowLeft");
+    await page.keyboard.press("ArrowLeft");
+    await expect(end).toHaveAttribute("aria-valuenow", "46.9");
+    await expect(page.getByLabel("End", { exact: true })).toHaveValue("0:46.90");
+    await button(page, "Best 15 seconds").click();
+    await expect(page.getByLabel("Length", { exact: true })).toHaveValue("0:15.00");
+    const start = Number(await page.getByRole("slider", { name: "Start of the clip" }).getAttribute("aria-valuenow"));
+    expect(start).toBeGreaterThan(20);
+    await shoot(page, "editor-clip");
+    // The handle under the mouse.
+    const grip = (await page.getByRole("slider", { name: "Start of the clip" }).boundingBox()) as { x: number; y: number; width: number; height: number };
+    await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(grip.x - 200, grip.y + grip.height / 2, { steps: 5 });
+    await page.mouse.up();
+    await expect.poll(async () => Number(await page.getByRole("slider", { name: "Start of the clip" }).getAttribute("aria-valuenow"))).toBeLessThan(start - 3);
+    await button(page, "Undo").click();
+    await expect(page.getByRole("slider", { name: "Start of the clip" })).toHaveAttribute("aria-valuenow", String(start));
+  });
+
+  test("lets the beat flash and zoom", async ({ page }) => {
+    await page.setViewportSize(sizes.desktop);
+    await openEditor(page);
+    await tab(page, "Beat").click();
+    await expect(page.locator(".tempo")).toHaveText("120 beats a minute");
+    await pick(page, "Zoom and flash");
+    const strength = page.getByRole("textbox", { name: "Strength" });
+    await expect(strength).toBeEnabled();
+    // Just after a beat the picture is brighter the stronger the flash is.
+    await page.getByRole("slider", { name: "Place in the song" }).fill("28.05");
+    await strength.fill("0");
+    await strength.press("Enter");
+    const calm = await seen(stage(page));
+    await strength.fill("100");
+    await strength.press("Enter");
+    await expect.poll(async () => apart(calm, await seen(stage(page)))).toBeGreaterThan(8);
+    await shoot(page, "editor-beat");
+    await pick(page, "Double");
+    await expect(page.locator(".tempo")).toHaveText("240 beats a minute");
+  });
+
+  test("keeps looks and carries them in a file", async ({ page }) => {
+    await openEditor(page);
+    await page.getByRole("button", { name: "Neon sign" }).click();
+    await expect(page.getByRole("radio", { name: "Letters" })).toBeChecked();
+    await page.getByLabel("Keep this look as").fill("Late bus");
+    await button(page, "Keep").click();
+    await expect(button(page, "Late bus")).toBeVisible();
+    const file = await saved(page, () => button(page, "Save my looks as a file").click());
+    expect(JSON.parse(file.bytes.toString("utf8")).looks[0].name).toBe("Late bus");
+    await button(page, "Delete the look Late bus").click();
+    await expect(button(page, "Late bus")).toHaveCount(0);
+    await page.getByRole("button", { name: "Night show" }).click();
+    await choose(page, () => button(page, "Open a file with looks").click(), { name: "looks.json", mimeType: "application/json", buffer: file.bytes });
+    await expect(button(page, "Late bus")).toBeVisible();
+    await expect(page.getByRole("radio", { name: "Letters" })).toBeChecked();
+  });
+
+  for (const format of ["MP4", "WebM"] as const) {
+    test(`makes a ${format} video that plays`, async ({ page }) => {
+      test.setTimeout(180_000);
+      const problems = watch(page);
+      await page.setViewportSize(sizes.desktop);
+      await openEditor(page, "/editor/?show=fireworks&shape=square");
+      await tab(page, "Clip").click();
+      await page.getByLabel("Start", { exact: true }).fill("24");
+      await page.getByLabel("Start", { exact: true }).press("Enter");
+      await page.getByLabel("Length", { exact: true }).fill("2.5");
+      await page.getByLabel("Length", { exact: true }).press("Enter");
+      await expect(page.getByLabel("End", { exact: true })).toHaveValue("0:26.50");
+      await page.keyboard.press("ControlOrMeta+s");
+      const sheet = page.getByRole("dialog", { name: "Export video" });
+      await expect(sheet).toBeVisible();
+      const formats = sheet.getByRole("group", { name: "File" });
+      await expect(formats).toBeVisible();
+      await pick(formats, format);
+      await pick(sheet, "720p");
+      await expect(sheet.locator(".export-sum")).toContainText("720 × 720");
+      await shoot(page, `editor-export-${format.toLowerCase()}`);
+      expect(await serious(page)).toEqual([]);
+      const { name, bytes } = await saved(page, () => button(sheet, "Export video").click(), 150_000);
+      expect(name).toBe(format === "MP4" ? "After midnight.mp4" : "After midnight.webm");
+      if (format === "MP4") expect(bytes.toString("latin1", 4, 8)).toBe("ftyp");
+      else expect(bytes.subarray(0, 4)).toEqual(Buffer.from([0x1a, 0x45, 0xdf, 0xa3]));
+      await expect(page.getByRole("dialog", { name: "Your video is ready" })).toBeVisible();
+      await page.waitForTimeout(500);
+      await shoot(page, `editor-done-${format.toLowerCase()}`);
+      const film = await playBack(page, bytes, format === "MP4" ? "video/mp4" : "video/webm");
+      expect([film.width, film.height]).toEqual([720, 720]);
+      expect(film.seconds).toBeCloseTo(2.5, 0);
+      expect(film.sound).toBeGreaterThan(2.3);
+      expect(film.sound).toBeLessThan(2.7);
+      expect(film.peak, "the drop is loud").toBeGreaterThan(0.4);
+      expect(apart(film.pictures[0], film.pictures[1]), "the pictures move").toBeGreaterThan(1);
+      expect(problems).toEqual([]);
+    });
+  }
+
+  test("saves the picture, the sound and the words on their own", async ({ page }) => {
+    await openEditor(page);
+    await tab(page, "Clip").click();
+    await page.getByLabel("Start", { exact: true }).fill("8");
+    await page.getByLabel("Start", { exact: true }).press("Enter");
+    await page.getByLabel("End", { exact: true }).fill("12");
+    await page.getByLabel("End", { exact: true }).press("Enter");
+    await button(page, "Export video").click();
+    const sheet = page.getByRole("dialog", { name: "Export video" });
+    const picture = await saved(page, () => button(sheet, "This picture as PNG").click());
+    expect([picture.bytes.readUInt32BE(16), picture.bytes.readUInt32BE(20)]).toEqual([1920, 1080]);
+    const sound = await saved(page, () => button(sheet, "The sound as WAV").click());
+    expect(sound.bytes.toString("latin1", 0, 4)).toBe("RIFF");
+    expect(sound.bytes.length).toBe(44 + 4 * 48_000 * 4);
+    const words = await saved(page, () => button(sheet, "The words as .srt").click());
+    expect(words.name).toBe("After midnight.srt");
+    expect(words.bytes.toString("utf8")).toContain("The fridge is humming in A minor");
+  });
+
+  test("works on a phone", async ({ browser }) => {
+    test.setTimeout(180_000);
+    const context = await browser.newContext({ viewport: sizes.phone, hasTouch: true, isMobile: true, locale: "en-US", acceptDownloads: true });
+    const page = await context.newPage();
+    const problems = watch(page);
+    await openEditor(page);
+    await shoot(page, "editor-phone-ready");
+    await expect(button(page, "Export video")).toBeInViewport();
+    await expect(video(page)).toBeInViewport();
+    await pick(page, "Terrain");
+    await button(page, "Undo").tap();
+    await expect(page.getByRole("radio", { name: "Orbit" })).toBeChecked();
+    await button(page, "Redo").tap();
+    await expect(page.getByRole("radio", { name: "Terrain" })).toBeChecked();
+    for (const name of ["Words", "Beat", "Backdrop", "Clip"]) {
+      await tab(page, name).tap();
+      await page.waitForTimeout(250);
+      await shoot(page, `editor-phone-${name.toLowerCase()}`);
+      expect(await overflow(page), name).toEqual([]);
+    }
+    await page.getByLabel("Length", { exact: true }).fill("1");
+    await page.getByLabel("Length", { exact: true }).press("Enter");
+    await button(page, "Export video").tap();
+    const sheet = page.getByRole("dialog", { name: "Export video" });
+    await pick(sheet, "720p");
+    await shoot(page, "editor-phone-export");
+    const { bytes } = await saved(page, () => button(sheet, "Export video").tap(), 150_000);
+    expect(bytes.length).toBeGreaterThan(20_000);
+    await page.waitForTimeout(500);
+    await shoot(page, "editor-phone-done");
+    await button(page.getByRole("dialog"), "Close").tap();
+    await tab(page, "Words").tap();
+    await button(page, "Tap along").tap();
+    await page.waitForTimeout(600);
+    await shoot(page, "editor-phone-tapping");
+    await button(page, "Cancel").tap();
+    await page.waitForTimeout(900);
+    await page.reload();
+    await expect(button(page, "Play")).toBeEnabled(making);
+    await expect(page.getByRole("radio", { name: "Terrain" })).toBeChecked();
+    expect(problems).toEqual([]);
+    await context.close();
+  });
+
+  for (const theme of ["light", "dark"] as const) {
+    test(`is accessible in every panel in ${theme}`, async ({ page }) => {
+      test.setTimeout(120_000);
+      await page.emulateMedia({ colorScheme: theme, reducedMotion: "reduce" });
+      await page.setViewportSize(sizes.desktop);
+      await openEditor(page);
+      for (const name of ["Show", "Words", "Beat", "Backdrop", "Clip"]) {
+        await tab(page, name).click();
+        expect(await serious(page), name).toEqual([]);
+        if (theme === "dark") await shoot(page, `editor-dark-${name.toLowerCase()}`);
+      }
+    });
+  }
+
+  test("reads from right to left, and in long words", async ({ page }) => {
+    for (const [lang, size] of [["ar", "desktop"], ["de", "phone"], ["ja", "phone"]] as const) {
+      await page.setViewportSize(sizes[size]);
+      await page.goto(`/editor/?lang=${lang}`);
+      await page.waitForFunction((wanted) => document.documentElement.lang === wanted, lang);
+      await expect(page.locator(".transport-play[data-tuning]")).toHaveCount(0, making);
+      await settle(page);
+      await shoot(page, `editor-${lang}-${size}`);
+      expect(await overflow(page), lang).toEqual([]);
+      await page.goto("/");
+      await settle(page, 900);
+      await shoot(page, `home-${lang}-${size}`);
+    }
+  });
+});
+
+test("forgets everything when asked to", async ({ page }) => {
+  await openEditor(page);
+  await pick(page, "Record");
+  await expect(page.locator(".bar-saved")).toBeAttached();
+  await page.waitForTimeout(900);
+  await page.goto("/privacy/");
+  await button(page, "Clear saved work").click();
+  await settle(page);
+  await shoot(page, "privacy-cleared");
+  await page.goto("/editor/");
+  await expect(button(page, "Play")).toBeEnabled(making);
+  await expect(page.getByRole("radio", { name: "Orbit" })).toBeChecked();
+});

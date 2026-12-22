@@ -1,5 +1,6 @@
 import { t } from "../i18n";
-import type { StyleName } from "./look";
+import type { ShapeName } from "../video/formats";
+import type { Look, StyleName } from "./look";
 
 /** What a show is called, in the language of the page. */
 export function showName(style: StyleName): string {
@@ -42,5 +43,29 @@ export function showNote(style: StyleName): string {
       return t("Lines that shimmer like air above a hot road.");
     case "scope":
       return t("The wave itself, left and right, as an oscilloscope draws it.");
+  }
+}
+
+export function wordStyleName(style: Look["words"]["style"]): string {
+  switch (style) {
+    case "follow":
+      return t("Sing along");
+    case "single":
+      return t("One line at a time");
+    case "roll":
+      return t("Credits roll");
+  }
+}
+
+export function shapeName(shape: ShapeName): string {
+  switch (shape) {
+    case "wide":
+      return t("Wide");
+    case "square":
+      return t("Square");
+    case "tall":
+      return t("Tall");
+    case "portrait":
+      return t("Portrait");
   }
 }

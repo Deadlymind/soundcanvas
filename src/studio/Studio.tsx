@@ -31,7 +31,7 @@ const everything = [songKinds, wordKinds, pictureKinds, lookKinds].join(",");
 export function Studio() {
   useLocale();
   const desk = useDeskState();
-  const { song, tapping, undo, redo, canUndo, canRedo, clip, seconds, set, setLook } = desk;
+  const { song, heard, tapping, undo, redo, canUndo, canRedo, clip, seconds, set, setLook } = desk;
   const { playing } = usePlayer();
   const frame = useRef<HTMLDivElement>(null);
   const zoomer = useRef<Zoom>(null);
@@ -47,14 +47,16 @@ export function Studio() {
 
   const ready = Boolean(song);
   const calm = ready && !tapping;
+  // Moving through the song works before it can be heard.
+  const visible = Boolean(heard) && !tapping;
   const jump = (by: number) => player.seek(player.time + by);
   useCommands([
     { id: "play", title: playing ? t("Pause") : t("Play"), group: t("Play"), keys: "space", run: playOrPause, when: calm },
     { id: "tap", title: t("Tap"), group: t("Words"), keys: "space", run: () => tapNow(desk), when: Boolean(tapping), onlyKeys: true },
-    { id: "back", title: t("Back one second"), group: t("Play"), keys: "left", run: () => jump(-1), when: calm },
-    { id: "ahead", title: t("Ahead one second"), group: t("Play"), keys: "right", run: () => jump(1), when: calm },
-    { id: "far-back", title: t("Back five seconds"), group: t("Play"), keys: "shift+left", run: () => jump(-5), when: calm },
-    { id: "far-ahead", title: t("Ahead five seconds"), group: t("Play"), keys: "shift+right", run: () => jump(5), when: calm },
+    { id: "back", title: t("Back one second"), group: t("Play"), keys: "left", run: () => jump(-1), when: visible },
+    { id: "ahead", title: t("Ahead one second"), group: t("Play"), keys: "right", run: () => jump(1), when: visible },
+    { id: "far-back", title: t("Back five seconds"), group: t("Play"), keys: "shift+left", run: () => jump(-5), when: visible },
+    { id: "far-ahead", title: t("Ahead five seconds"), group: t("Play"), keys: "shift+right", run: () => jump(5), when: visible },
     { id: "undo", title: t("Undo"), group: t("Edit"), keys: "mod+z", run: undo, when: canUndo && !tapping },
     { id: "redo", title: t("Redo"), group: t("Edit"), keys: ["mod+shift+z", "mod+y"], run: redo, when: canRedo && !tapping },
     { id: "open", title: t("Open a song"), group: t("File"), keys: "mod+o", also: "music audio mp3", run: choose },

@@ -5,14 +5,15 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { plural, t } from "@/i18n";
 import { type Draft, removeKey, toast, useDraft, useHistory, writeKey } from "@/kit";
 import { type Beats, paced } from "@/sound/beat";
-import { type Song, sample, sampleId, songFrom, takeOver } from "@/sound/booth";
+import { type Heard, type Song, sample, sampleId, sampleIfReady, songFrom, takeOver } from "@/sound/booth";
 import { Issue } from "@/sound/issue";
 import { player } from "@/sound/player";
 import { songSeconds } from "@/sound/score";
 import { blurred } from "@/show/backdrop";
 import { type Look, looksFrom, type StyleName, styleNames } from "@/show/look";
+import { sampleNotes } from "@/show/notes";
 import { sampleLines } from "@/show/sample-words";
-import { artistOf, sceneOf, titleOf } from "@/show/scene";
+import { artistOf, sampleMoment, sceneOf, titleOf } from "@/show/scene";
 import { drawFilm, type Picture } from "@/show/show";
 import { type Cursor, type Line, readWords, singingTimes, type SungLine, timedOf } from "@/show/words";
 import { decodeText } from "@/show/words-file";
@@ -45,9 +46,11 @@ export type Desk = {
   draft: Draft;
 
   song?: Song;
+  /** What the pictures are drawn from: the song, or the notes of the sample while it is being made. */
+  heard?: Heard;
   seconds: number;
-  /** How far a song is while it is read, 0 to 1. */
-  busy: number | null;
+  /** The song that is being read, and how far it is from 0 to 1. The sample has no name. */
+  busy: { name: string; part: number } | null;
   picture?: Picture;
   title: string;
   artist: string;
@@ -84,13 +87,14 @@ const isShape = (value: unknown): value is ShapeName => shapeNames.includes(valu
 const isPanel = (value: unknown): value is PanelName => panelNames.includes(value as PanelName);
 
 /** The project with another song. The look stays, whatever belonged to the old song goes. */
-function withSong(now: Project, { id, name, analysis }: Song): Project {
+function withSong(now: Project, { id, name, seconds }: { id: string; name: string; seconds: number }): Project {
   const { title: _, artist: __, ...rest } = now;
   // Words that have not been timed yet were probably waiting for this song.
   const waiting = now.lines?.length && now.lines.every((line) => line.at === null);
-  return { ...rest, song: { id, name }, lines: id === sampleId ? null : waiting ? now.lines : [], clip: fitClip({ ...now.clip, start: 0, end: analysis.seconds }, analysis.seconds), pace: 1 };
+  return { ...rest, song: { id, name }, lines: id === sampleId ? null : waiting ? now.lines : [], clip: fitClip({ ...now.clip, start: 0, end: seconds }, seconds), pace: 1 };
 }
-const withSample = (now: Project): Project => ({ ...now, song: firstProject.song, clip: fitClip(now.clip, songSeconds) });
+const sizeOfSong = ({ id, name, analysis: { seconds } }: Song) => ({ id, name, seconds });
+const withSample = (now: Project): Project => withSong(now, { ...firstProject.song, seconds: songSeconds });
 
 export function useDeskState(): Desk {
   const locale = useLocale();
@@ -99,13 +103,14 @@ export function useDeskState(): Desk {
   const [over] = useState(takeOver);
   const [song, setSong] = useState<Song>();
   const [picture, setPicture] = useState<{ id: string; image: Picture }>();
-  const [busy, setBusy] = useState<number | null>(0);
+  const [busy, setBusy] = useState<Desk["busy"]>({ name: "", part: 0 });
   const [panel, setPanel] = useState<PanelName>("show");
   const [tapping, setTapping] = useState<Tapping | null>(null);
   /** What lies in the storage next to the draft. */
   const kept = useRef({ song: sampleId, picture: "" });
   /** The last file wins when several are opened in a hurry. */
   const turn = useRef(0);
+  const opening = useRef(false);
   const project = trial ?? value;
   const latest = useRef(value);
   useEffect(() => {
@@ -146,7 +151,7 @@ export function useDeskState(): Desk {
     if (own) keepSong(own);
     const change: Change = (now) => {
       let next = now;
-      if (own && own.id !== now.song.id) next = withSong(next, own);
+      if (own && own.id !== now.song.id) next = withSong(next, sizeOfSong(own));
       if (isStyle(style) && style !== next.look.style) next = { ...next, look: { ...next.look, style } };
       if (isShape(shape) && shape !== next.shape) next = { ...next, shape };
       return next;
@@ -154,40 +159,49 @@ export function useDeskState(): Desk {
     // Only a draft can be brought back with undo. Without one there is nothing to go back to.
     if (draft.savedAt === null) reset(change(value));
     else set(change);
+    // The sample opens at its best picture. An own song begins at its beginning.
+    const { song: named, clip } = change(value);
+    if (!player.time) player.seek(named.id === sampleId && clip.start <= sampleMoment && sampleMoment < clip.end ? sampleMoment : clip.start);
   }, [ready]);
 
   // Fetches the song the project names: it may be new, come from the draft, or come back by undo.
   const wanted = value.song.id;
+  const called = value.song.name;
   useEffect(() => {
     if (!ready) return;
-    const known = songInHand(wanted);
+    // While a file is being opened, only that one says how far it is.
+    const show = (now: Desk["busy"]) => {
+      if (!opening.current) setBusy(now);
+    };
+    const known = wanted === sampleId ? sampleIfReady() : songInHand(wanted);
     if (known) {
       setSong(known);
-      setBusy(null);
+      show(null);
       return;
     }
     let active = true;
     const report = (part: number) => {
-      if (active) setBusy(part);
+      if (active) show({ name: called, part });
     };
     report(0);
     (wanted === sampleId ? sample(report) : bringSong(wanted, report))
       .then((next) => {
         if (!active) return;
         setSong(next);
-        setBusy(null);
+        show(null);
       })
       .catch((cause) => {
         if (!active) return;
-        setBusy(null);
+        show(null);
         tell(cause, new Issue("The sample song could not be made on this device.", {}, "Open a song of your own instead."));
         if (wanted !== sampleId) set(withSample);
       });
     return () => {
       active = false;
     };
-  }, [wanted, ready, set]);
+  }, [wanted, called, ready, set]);
   const now = song?.id === wanted ? song : undefined;
+  const heard = now ?? (wanted === sampleId ? sampleNotes() : undefined);
   const seconds = now?.analysis.seconds ?? (wanted === sampleId ? songSeconds : Math.max(project.clip.end, 1));
   const clip = useMemo(() => fitClip(project.clip, seconds), [project.clip, seconds]);
 
@@ -232,7 +246,7 @@ export function useDeskState(): Desk {
   // A song that came along from the first page simply goes on.
   const { start, end } = clip;
   useEffect(() => {
-    if (now) player.load(now.buffer, { start: 0, end: now.analysis.seconds });
+    if (now) player.load(now.buffer, { start: 0, end: now.analysis.seconds }, now.sample);
   }, [now]);
   const held = trial !== null;
   useEffect(() => {
@@ -244,13 +258,13 @@ export function useDeskState(): Desk {
   const lines = useMemo<readonly Line[]>(() => project.lines ?? (project.song.id === sampleId ? sampleLines() : []), [project.lines, project.song.id, locale]);
   const shown = tapping?.lines ?? lines;
   const sung = useMemo(() => singingTimes(timedOf(shown)), [shown]);
-  const beats = useMemo(() => (now ? paced(now.analysis.beats, project.pace) : undefined), [now, project.pace]);
-  const title = project.title ?? (now ? titleOf(now) : wanted === sampleId ? t("After midnight") : "");
-  const artist = project.artist ?? (now ? artistOf(now) : wanted === sampleId ? t("The Upstairs Neighbours") : "");
+  const beats = useMemo(() => (heard ? paced(heard.analysis.beats, project.pace) : undefined), [heard, project.pace]);
+  const title = project.title ?? (heard ? titleOf(heard) : "");
+  const artist = project.artist ?? (heard ? artistOf(heard) : "");
   const { look } = project;
   const paint = useCallback<Desk["paint"]>(
-    (c, w, h, time) => drawFilm(c, w, h, sceneOf(now, look, { fonts: canvasFonts(), clip, title, artist, lines: sung, ...(beats ? { beats } : {}), ...(backdrop ? { picture: backdrop } : {}) }), time, clip),
-    [now, look, clip, title, artist, sung, beats, backdrop],
+    (c, w, h, time) => drawFilm(c, w, h, sceneOf(heard, look, { fonts: canvasFonts(), clip, title, artist, lines: sung, ...(beats ? { beats } : {}), ...(backdrop ? { picture: backdrop } : {}) }), time, clip),
+    [heard, look, clip, title, artist, sung, beats, backdrop],
   );
 
   const setLook = useCallback<Desk["setLook"]>((change, label) => set((project) => ({ ...project, look: { ...project.look, ...change } }), label), [set]);
@@ -272,15 +286,16 @@ export function useDeskState(): Desk {
       const mine = turn.current;
       player.pause();
       setTapping(null);
-      setBusy(0);
+      opening.current = true;
       try {
         const next = await songFrom(file, file.name, (part) => {
-          if (turn.current === mine) setBusy(part);
+          if (turn.current === mine) setBusy({ name: file.name, part });
         });
         if (turn.current !== mine) return;
         keepSong(next);
         const { lines: before, song: old } = latest.current;
-        set((project) => withSong(project, next));
+        opening.current = false;
+        set((project) => withSong(project, sizeOfSong(next)));
         setBusy(null);
         const timed = old.id !== next.id && before?.some((line) => line.at !== null);
         toast.success(t("Opened {name}", { name: next.title || file.name }), {
@@ -289,6 +304,7 @@ export function useDeskState(): Desk {
         });
       } catch (cause) {
         if (turn.current !== mine) return;
+        opening.current = false;
         setBusy(null);
         tell(cause);
       }
@@ -380,10 +396,7 @@ export function useDeskState(): Desk {
   const bringSample = useCallback(() => {
     player.pause();
     setTapping(null);
-    void sample().then(
-      (next) => set((project) => withSong(project, next)),
-      (cause) => tell(cause),
-    );
+    set(withSample);
   }, [set]);
   const startOver = useCallback(() => {
     player.pause();
@@ -405,6 +418,7 @@ export function useDeskState(): Desk {
     canRedo,
     draft,
     song: now,
+    heard,
     seconds,
     busy,
     picture: backdrop,

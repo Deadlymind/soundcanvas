@@ -28,13 +28,13 @@ export function Shows() {
 }
 
 function Show({ style, turn }: { style: StyleName; turn: number }) {
-  const { look, setLook, song, title } = useDesk();
+  const { look, setLook, heard, title } = useDesk();
   const small = useMemo(() => ({ ...look, style, detail: Math.min(48, look.detail), dust: false, beat: { ...look.beat, effect: "none" as const } }), [look, style]);
   const canvas = useCanvas(
     (c, w, h) => {
       // Before the song has started, all of them show its best moment.
-      const time = player.playing || player.time > 0 || !song ? player.time : goodMoment(song);
-      drawShow(c, w, h, sceneOf(song, small, { fonts: canvasFonts(), bare: true, title }), time);
+      const time = player.playing || player.time > 0 || !heard ? player.time : goodMoment(heard);
+      drawShow(c, w, h, sceneOf(heard, small, { fonts: canvasFonts(), bare: true, title }), time);
     },
     { fine: 1.5, turn },
   );

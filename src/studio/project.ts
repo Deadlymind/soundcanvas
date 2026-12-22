@@ -28,6 +28,8 @@ export const songKey = "soundcanvas-song";
 export const pictureKey = "soundcanvas-picture";
 export const looksKey = "soundcanvas-looks";
 export const draftKeys = [draftName, songKey, pictureKey, looksKey] as const;
+/** The last choices of the export window. They are small, so they lie in the local storage. */
+export const exportKey = "soundcanvas-export";
 export const draftVersion = 1;
 
 export const firstProject: Project = {

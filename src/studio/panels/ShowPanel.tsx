@@ -217,10 +217,10 @@ function OpenLooks() {
 }
 
 function LookButton({ one, label, own = false }: { one: NamedLook; label: string; own?: boolean }) {
-  const { look, setLook, song, title } = useDesk();
+  const { look, setLook, heard, title } = useDesk();
   const still = useMemo<Look>(() => ({ ...one.look, detail: Math.min(48, one.look.detail), beat: { ...one.look.beat, effect: "none" } }), [one]);
   // It stands still while the song plays: eight more moving pictures would be too much for eye and device.
-  const canvas = useCanvas((c, w, h) => drawShow(c, w, h, sceneOf(song, still, { fonts: canvasFonts(), bare: true, title }), song ? goodMoment(song) : 0), { fine: 1.5, turn: -1 });
+  const canvas = useCanvas((c, w, h) => drawShow(c, w, h, sceneOf(heard, still, { fonts: canvasFonts(), bare: true, title }), heard ? goodMoment(heard) : 0), { fine: 1.5, turn: -1 });
   return (
     <button type="button" className="look" aria-pressed={sameLook(look, one.look)} onClick={() => setLook(one.look)}>
       <canvas ref={canvas} {...unseen} />

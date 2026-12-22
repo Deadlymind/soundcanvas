@@ -8,8 +8,6 @@ export type Analysis = {
   seconds: number;
   /** Loudness, 0 to 1, `pace` times a second. */
   loud: Float32Array;
-  /** Bass, middle and treble, 0 to 1, three values for each reading of `loud`. */
-  parts: Float32Array;
   beats: Beats;
   /** Decibels to add so that this recording fills the picture. */
   lift: number;
@@ -93,16 +91,10 @@ export function analyse(thinned: Sound, report?: (part: number) => void): Analys
   const low = Math.min(high - 36, Math.max(share(loud, 0.02), high - 48));
   for (let i = 0; i < count; i += 1) loud[i] = Math.max(0, Math.min(1, (loud[i] - low) / (high - low)));
 
-  const parts = new Float32Array(count * 3);
+  // The lowest third of the tones is the bass, which decides how hard a beat hits.
   const third = tones / 3;
-  for (let i = 0; i < count; i += 1) {
-    for (let part = 0; part < 3; part += 1) {
-      let sum = 0;
-      for (let tone = part * third; tone < (part + 1) * third; tone += 1) sum += levels[i * tones + tone];
-      parts[i * 3 + part] = sum / third;
-    }
-  }
-  const bass = Float32Array.from({ length: count }, (_, i) => parts[i * 3]);
+  const bass = new Float32Array(count);
+  for (let i = 0; i < count; i += 1) for (let tone = 0; tone < third; tone += 1) bass[i] += levels[i * tones + tone] / third;
 
   const cellCount = Math.max(1, Math.ceil(seconds * cellPace));
   const cells = new Float32Array(cellCount * tones);
@@ -116,7 +108,7 @@ export function analyse(thinned: Sound, report?: (part: number) => void): Analys
   const typical = new Float32Array(tones);
   for (let tone = 0; tone < tones; tone += 1) typical[tone] = Math.max(0.12, share(Float32Array.from({ length: cellCount }, (_, i) => cells[i * tones + tone]), 0.52));
 
-  return { seconds, loud, parts, beats: beatsOf(flux, bass, pace), lift, cells, typical };
+  return { seconds, loud, beats: beatsOf(flux, bass, pace), lift, cells, typical };
 }
 
 /** The value that this share of the list stays below. */

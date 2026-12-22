@@ -39,13 +39,13 @@ export class Player {
     return this.loudness;
   }
 
-  /** Another song. It starts at `at`, stopped. */
-  load(buffer: AudioBuffer, region: Region, at = region.start): void {
+  /** Another song, stopped at its start. With `stay` the first one stands where somebody has looked before it was there. */
+  load(buffer: AudioBuffer, region: Region, stay = false): void {
     if (this.buffer === buffer) return;
     this.stop();
+    this.at = this.buffer || !stay ? region.start : Math.max(region.start, Math.min(region.end, this.at));
     this.buffer = buffer;
     this.region = region;
-    this.at = at;
     this.changed();
   }
 
@@ -174,10 +174,10 @@ export class Player {
     this.playing = false;
   }
 
-  /** Jumps to a moment. The song goes on from there if it was playing. */
+  /** Jumps to a moment. The song goes on from there if it was playing. Before there is a song, the moment is remembered. */
   seek(time: number): void {
     const { start, end } = this.region;
-    const to = Math.max(start, Math.min(end, time));
+    const to = Math.max(start, this.buffer ? Math.min(end, time) : time);
     if (this.playing) this.begin(to >= end - 0.02 ? start : to);
     else {
       this.at = to;
