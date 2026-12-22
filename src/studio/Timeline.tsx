@@ -106,6 +106,10 @@ export function Timeline({ zoomer }: { zoomer: React.Ref<Zoom> }) {
   const grip = (side: "start" | "end") => {
     const value = clip[side];
     const moveTo = (time: number) => (before: Project): Project => ({ ...before, clip: fitClip({ ...before.clip, end: Math.min(before.clip.end, seconds), [side]: time }, seconds, side) });
+    /** The picture shows the new first or last moment. */
+    const show = (time: number) => {
+      if (!player.playing) player.seek(fitClip({ ...clip, [side]: time }, seconds, side)[side]);
+    };
     return (
       <div
         className="time-grip"
@@ -124,8 +128,7 @@ export function Timeline({ zoomer }: { zoomer: React.Ref<Zoom> }) {
             value,
             (time) => {
               tryOut(moveTo(time));
-              // The picture shows the new first or last moment.
-              if (!player.playing) player.seek(time);
+              show(time);
             },
             (moved) => {
               if (moved) settle();
@@ -133,7 +136,12 @@ export function Timeline({ zoomer }: { zoomer: React.Ref<Zoom> }) {
             },
           )
         }
-        onKeyDown={(event) => nudge(event, (by) => set(moveTo(value + by), side))}
+        onKeyDown={(event) =>
+          nudge(event, (by) => {
+            set(moveTo(value + by), side);
+            show(value + by);
+          })
+        }
       />
     );
   };

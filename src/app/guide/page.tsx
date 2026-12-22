@@ -10,7 +10,7 @@ const acts = [
   ["Choose a show", "The eight small stages all move with your song, so you choose with your eyes. Then set colours, sensitivity and detail, or put a picture of your own behind it.", "A look you like can be kept, and saved as a file for somebody else."],
   ["Put the words on time", "Paste the text or open an .lrc, .srt or .vtt file. Press Tap along, let the song play, and tap the round button or the space bar at the start of every line.", "Times can be moved later, one line or all at once."],
   ["Let the beat in", "Flash, zoom or both, as strong as you like, on every beat, every second or every fourth. If the tempo is half or double of what you would tap, change it with one click.", "Flashes never come more than twice a second, to keep the video safe to watch."],
-  ["Export the video", "Pick the shape and the size, up to 4K and 60 pictures a second. The video is made picture by picture, usually faster than the song plays.", "You also get the moment as PNG, the sound as WAV and the words as .lrc and .srt."],
+  ["Export the video", "In Clip you pick the shape and the part of the song: listen anywhere, then press Start here or End here. The video is made picture by picture, up to 4K and 60 pictures a second, usually faster than the song plays.", "You also get the moment as PNG, the sound as WAV and the words as .lrc and .srt."],
 ] as const;
 
 export default function Page() {

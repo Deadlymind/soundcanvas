@@ -1,26 +1,23 @@
 "use client";
 import { t } from "@/i18n";
-import { player } from "@/sound/player";
-import { strongest } from "@/sound/strongest";
 import { shapeName } from "@/show/names";
 import { keepArrows } from "@/ui/keep-arrows";
 import { useLocale } from "@/use-locale";
 import { shapeNames, shapes } from "@/video/formats";
+import { cutHere, takeBest } from "../cut";
 import { useDesk } from "../desk";
 import { Group, Slider, TimeField } from "../fields";
-import { type Clip, clipAt, fitClip, shortest } from "../project";
+import { type Clip, fitClip, shortest } from "../project";
 
 const lengths = [15, 30, 60];
 
 export function ClipPanel() {
   useLocale();
-  const { project, clip, seconds, song, set } = useDesk();
+  const desk = useDesk();
+  const { project, clip, seconds, song, set } = desk;
   const change = (part: Partial<Clip>, held: "start" | "end" = "end", label?: string) => set((now) => ({ ...now, clip: fitClip({ ...clip, ...part }, seconds, held) }), label);
   const length = clip.end - clip.start;
   const whole = clip.start === 0 && clip.end >= seconds;
-  const show = (start: number) => {
-    if (!player.playing) player.seek(start);
-  };
   return (
     <>
       <Group title={t("Shape")}>
@@ -46,10 +43,10 @@ export function ClipPanel() {
           <TimeField label={t("Length")} value={length} min={shortest} max={seconds - clip.start} onChange={(next) => change({ end: clip.start + next }, "end", "clip-length")} />
         </div>
         <div className="buttons">
-          <button type="button" className="chip" onClick={() => set((now) => ({ ...now, clip: clipAt(clip, "start", player.time, seconds) }))} disabled={!song}>
+          <button type="button" className="chip" onClick={() => cutHere(desk, "start")} disabled={!song}>
             {t("Start here")}
           </button>
-          <button type="button" className="chip" onClick={() => set((now) => ({ ...now, clip: clipAt(clip, "end", player.time, seconds) }))} disabled={!song}>
+          <button type="button" className="chip" onClick={() => cutHere(desk, "end")} disabled={!song}>
             {t("End here")}
           </button>
           <button type="button" className="chip" aria-pressed={whole} onClick={() => change({ start: 0, end: seconds })}>
@@ -58,18 +55,7 @@ export function ClipPanel() {
           {lengths
             .filter((count) => count < seconds - 1)
             .map((count) => (
-              <button
-                key={count}
-                type="button"
-                className="chip"
-                disabled={!song}
-                onClick={() => {
-                  if (!song) return;
-                  const best = strongest(song.analysis, count);
-                  change(best);
-                  show(best.start);
-                }}
-              >
+              <button key={count} type="button" className="chip" disabled={!song} onClick={() => takeBest(desk, count)}>
                 {t("Best {count} seconds", { count })}
               </button>
             ))}

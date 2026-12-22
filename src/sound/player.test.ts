@@ -50,44 +50,44 @@ async function playing(at?: number, loop = true) {
   player.setLoop(loop);
   if (at !== undefined) player.seek(at);
   await player.play();
-  return { player, after: (seconds: number) => Object.assign(Speaker.now, { currentTime: Speaker.now.currentTime + seconds }), source: () => Speaker.now.sources.at(-1) as Source };
+  return { player, wait: (seconds: number) => Object.assign(Speaker.now, { currentTime: Speaker.now.currentTime + seconds }), source: () => Speaker.now.sources.at(-1) as Source };
 }
 
 describe("the player", () => {
   it("plays the part round and round", async () => {
-    const { player, after, source } = await playing();
+    const { player, wait, source } = await playing();
     expect(source()).toMatchObject({ offset: 10, loop: true, loopStart: 10, loopEnd: 20 });
-    after(3);
+    wait(3);
     expect(player.time).toBeCloseTo(13, 1);
-    after(9);
+    wait(9);
     expect(player.time).toBeCloseTo(12, 1);
   });
 
   it("plays into the part from before it", async () => {
-    const { player, after, source } = await playing(4);
+    const { player, wait, source } = await playing(4);
     expect(source()).toMatchObject({ offset: 4, loop: true, loopStart: 10 });
-    after(5);
+    wait(5);
     expect(player.time).toBeCloseTo(9, 1);
-    after(12);
+    wait(12);
     expect(player.time).toBeCloseTo(11, 1);
   });
 
   it("goes on to the end of the song behind the part, and then begins the part again", async () => {
-    const { player, after, source } = await playing(40);
+    const { player, wait, source } = await playing(40);
     const first = source();
     expect(first).toMatchObject({ offset: 40, loop: false, length: 20 });
-    after(5);
+    wait(5);
     expect(player.time).toBeCloseTo(45, 1);
-    after(15.1);
+    wait(15.1);
     first.onended?.();
     expect(player.playing).toBe(true);
     expect(source()).toMatchObject({ offset: 10, loop: true });
   });
 
   it("stops at the end when nothing is repeated, and starts from the beginning then", async () => {
-    const { player, after, source } = await playing(18, false);
+    const { player, wait, source } = await playing(18, false);
     expect(source()).toMatchObject({ offset: 18, loop: false, length: 2 });
-    after(2.1);
+    wait(2.1);
     source().onended?.();
     expect(player.playing).toBe(false);
     expect(player.time).toBe(20);
@@ -114,9 +114,9 @@ describe("the player", () => {
   });
 
   it("is as late as the loudspeaker", async () => {
-    const { player, after } = await playing();
+    const { player, wait } = await playing();
     Speaker.now.outputLatency = 0.25;
-    after(3);
+    wait(3);
     expect(player.time).toBeCloseTo(12.73, 2);
     player.pause();
     expect(player.time).toBeCloseTo(12.73, 2);

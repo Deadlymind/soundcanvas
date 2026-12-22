@@ -483,6 +483,9 @@ test.describe("the editor", () => {
     await page.keyboard.press("ArrowLeft");
     await expect(end).toHaveAttribute("aria-valuenow", "46.9");
     await expect(page.getByLabel("End", { exact: true })).toHaveValue("0:46.90");
+    // The stage shows the new last moment.
+    const place = page.getByRole("slider", { name: "Place in the song" });
+    await expect(place).toHaveValue("46.9");
     await button(page, "Best 15 seconds").click();
     await expect(page.getByLabel("Length", { exact: true })).toHaveValue("0:15.00");
     const start = Number(await page.getByRole("slider", { name: "Start of the clip" }).getAttribute("aria-valuenow"));
@@ -498,7 +501,6 @@ test.describe("the editor", () => {
     await button(page, "Undo").click();
     await expect(page.getByRole("slider", { name: "Start of the clip" })).toHaveAttribute("aria-valuenow", String(start));
     // Outside the clip one can listen for a better part, and take the clip along.
-    const place = page.getByRole("slider", { name: "Place in the song" });
     const note = page.getByText("Outside the clip");
     await expect(note).toBeHidden();
     await place.fill("40");
@@ -512,6 +514,20 @@ test.describe("the editor", () => {
     await expect(page.getByLabel("Start", { exact: true })).toHaveValue("0:40.00");
     await expect(page.getByLabel("End", { exact: true })).toHaveValue("0:48.00");
     await expect(note).toBeHidden();
+    // While it plays, a new end sends the song back to the start of the clip.
+    await place.fill("20");
+    await button(page, "Play").click();
+    await expect.poll(async () => Number(await place.inputValue())).toBeGreaterThan(20.3);
+    await button(page, "End here").click();
+    await expect.poll(async () => Number(await place.inputValue())).toBeLessThan(16);
+    await expect(note).toBeHidden();
+    await expect(button(page, "Pause")).toBeVisible();
+    expect(Number(await end.getAttribute("aria-valuenow"))).toBeGreaterThan(20.2);
+    // The best part is heard from its first moment.
+    await place.fill("4");
+    await button(page, "Best 15 seconds").click();
+    await expect.poll(async () => Number(await place.inputValue())).toBeGreaterThan(start - 0.1);
+    expect(Number(await place.inputValue())).toBeLessThan(start + 5);
   });
 
   test("looks closer at the song, and the street follows the lamp", async ({ page }) => {
