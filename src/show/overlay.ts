@@ -23,10 +23,12 @@ function put(c: Canvas, text: string, x: number, y: number, fill: string, rim: s
 export function credits({ c, w, h, base, look, ground, ink, fonts }: Overlay, title: string, artist: string): number {
   if (look.credits === "hidden" || (!title.trim() && !artist.trim())) return 0;
   const centre = look.credits === "centre";
+  // An Arabic title stands in the other corner, where its lines begin.
+  const right = directionOf(title.trim() || artist) === "rtl";
   const edge = base * 0.062;
   const width = centre ? w * 0.86 : Math.min(w - edge * 2, base * 1.3);
-  const x = centre ? w / 2 : edge;
-  c.textAlign = centre ? "center" : "left";
+  const x = centre ? w / 2 : right ? w - edge : edge;
+  c.textAlign = centre ? "center" : right ? "right" : "left";
   c.textBaseline = "alphabetic";
   let y = h - edge;
   if (artist.trim()) {

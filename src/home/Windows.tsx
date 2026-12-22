@@ -19,7 +19,7 @@ import { heardNow, momentNow, useRoom } from "./room";
 const none = { effect: "none", strength: 50, every: 1 } as const;
 /** Who lives where: everybody has another taste. */
 const rooms: { shape: ShapeName; look: Look }[] = [
-  { shape: "wide", look: { ...firstLook, style: "terrain", colours: palettes.Ultraviolet, detail: 72, beat: none, words: { style: "single", size: 80, place: "top" } } },
+  { shape: "wide", look: { ...firstLook, style: "terrain", colours: palettes.Ultraviolet, detail: 72, beat: none, words: { style: "follow", size: 95, place: "top" } } },
   { shape: "tall", look: { ...firstLook, style: "orbit", beat: none, credits: "hidden", words: { style: "single", size: 100, place: "bottom" } } },
   { shape: "square", look: { ...firstLook, style: "record", colours: palettes.Tangerine, beat: none, credits: "hidden" } },
   { shape: "portrait", look: { ...firstLook, style: "letters", colours: palettes.Lagoon, beat: none, credits: "hidden" } },

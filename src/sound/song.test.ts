@@ -55,6 +55,8 @@ describe("the sample song", () => {
     const real = new Ear(sound, analysis.lift);
     expect(notes.beats.times).toHaveLength(analysis.beats.times.length);
     expect(notes.loud.length).toBe(analysis.loud.length);
+    expect(notes.swing.length).toBe(analysis.swing.length);
+    expect(Math.max(...analysis.swing)).toBeCloseTo(1, 5);
     let off = 0;
     const times = [2.1, 9.1, 15.1, 26.1, 30.6, 36.1, 40.1];
     for (const time of times) {

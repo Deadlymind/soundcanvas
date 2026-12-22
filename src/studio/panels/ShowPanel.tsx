@@ -115,6 +115,7 @@ function ColourField({ label, value, onChange }: { label: string; value: string;
       </label>
       <input
         type="text"
+        dir="ltr"
         aria-label={t("{name} as a hex value", { name: label })}
         spellCheck={false}
         autoComplete="off"

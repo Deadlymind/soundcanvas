@@ -294,13 +294,13 @@ export function Stage() {
         <fieldset className="stage-switch">
           <legend className="hidden">Show</legend>
           <button type="button" className="knob" onClick={() => next(-1)} aria-label={t("Previous show")}>
-            <ChevronLeft aria-hidden="true" />
+            <ChevronLeft aria-hidden="true" className="turns" />
           </button>
           <span className="stage-name" aria-live="polite" translate="no">
             {name}
           </span>
           <button type="button" className="knob" onClick={() => next(1)} aria-label={t("Next show")}>
-            <ChevronRight aria-hidden="true" />
+            <ChevronRight aria-hidden="true" className="turns" />
           </button>
         </fieldset>
         <p className="stage-hint">Drag the sky sideways for the next show. Click a house to jump there.</p>

@@ -2,7 +2,7 @@
 import { Pause, Play } from "lucide-react";
 import { type PointerEvent, useEffect, useRef } from "react";
 import { t } from "@/i18n";
-import { between, cellPace, pace, tones } from "@/sound/analyse";
+import { cellPace, pace, tones } from "@/sound/analyse";
 import { beatBefore } from "@/sound/beat";
 import { noteName } from "@/sound/ear";
 import { player } from "@/sound/player";
@@ -46,17 +46,16 @@ export function Anatomy() {
     const from = Math.max(0, now - span / 2);
     const to = Math.min(seconds, now + span / 2);
 
-    // The wave from afar: how loud the song is.
+    // The wave from afar: how far it swings.
     const [top, foot] = strips[0].map((part) => part * h);
     const middle = (top + foot) / 2;
+    const first = Math.floor(from * pace);
+    const last = Math.min(analysis.swing.length - 1, Math.ceil(to * pace));
+    const tall = (i: number) => Math.max(0.75 * unit, (analysis.swing[i] * (foot - top)) / 2);
     c.fillStyle = main;
-    const step = Math.max(3, 4 * unit);
     c.beginPath();
-    for (let at = Math.ceil((from * each) / step) * (step / each); at < to; at += step / each) {
-      const loud = between(analysis.loud, pace, at);
-      const tall = Math.max(1.5 * unit, loud ** 1.5 * (foot - top));
-      c.rect(x(at), middle - tall / 2, step * 0.56, tall);
-    }
+    for (let i = first; i <= last; i += 1) c.lineTo(x(i / pace), middle - tall(i));
+    for (let i = last; i >= first; i -= 1) c.lineTo(x(i / pace), middle + tall(i));
     c.fill();
 
     // The tones, as the windows of a very long house.
@@ -78,6 +77,10 @@ export function Anatomy() {
         c.fill();
       }
     }
+
+    // What has not been heard yet lies in the dark.
+    c.fillStyle = "rgb(7 12 39 / 0.58)";
+    c.fillRect(w / 2, 0, w / 2, h);
 
     // The beat: one lamp for each.
     const [high, low] = strips[2].map((part) => part * h);

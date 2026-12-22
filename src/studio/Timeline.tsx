@@ -291,7 +291,7 @@ export function Timeline({ zoomer }: { zoomer: React.Ref<Zoom> }) {
                   }
                 }}
               >
-                {line.text}
+                <span>{line.text}</span>
               </button>
             );
           })}

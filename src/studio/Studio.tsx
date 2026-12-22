@@ -133,13 +133,13 @@ function Bar({ choose, openExport }: { choose: () => void; openExport: () => voi
       ) : null}
       <div className="bar-steps">
         <button type="button" className="knob" onClick={undo} disabled={!canUndo || Boolean(tapping)} aria-label={t("Undo")}>
-          <Undo2 aria-hidden="true" size={21} />
+          <Undo2 aria-hidden="true" size={21} className="turns" />
         </button>
         <button type="button" className="knob" onClick={redo} disabled={!canRedo || Boolean(tapping)} aria-label={t("Redo")}>
-          <Redo2 aria-hidden="true" size={21} />
+          <Redo2 aria-hidden="true" size={21} className="turns" />
         </button>
       </div>
-      <button type="button" className="button bar-export" onClick={openExport} disabled={Boolean(tapping)}>
+      <button type="button" className="button bar-export" onClick={openExport} disabled={Boolean(tapping)} title={tapping ? t("First finish the tapping") : undefined}>
         {work.state === "working" ? t("Making the video, {count}%", { count: Math.round(work.part * 100) }) : t("Export video")}
       </button>
     </div>

@@ -109,7 +109,7 @@ export function Transport({ frame, children }: { frame: RefObject<HTMLDivElement
   }, [clip]);
 
   return (
-    <div className="transport">
+    <div className="transport" dir="ltr">
       <button type="button" className="knob" onClick={() => player.seek(clip.start)} aria-label={t("Go to the start")} disabled={!heard}>
         <SkipBack aria-hidden="true" size={20} fill="currentColor" />
       </button>
@@ -125,7 +125,7 @@ export function Transport({ frame, children }: { frame: RefObject<HTMLDivElement
         {playing ? <Pause aria-hidden="true" size={24} fill="currentColor" strokeWidth={0} /> : <Play aria-hidden="true" size={24} fill="currentColor" strokeWidth={0} />}
       </button>
       {tuning ? (
-        <p className="transport-time" role="progressbar" aria-label={t("Tuning up")} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent} translate="no">
+        <p className="transport-time" dir="auto" role="progressbar" aria-label={t("Tuning up")} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent} translate="no">
           <span className="transport-tuning">{t("Tuning up")}</span>
           <span>{percent}%</span>
         </p>

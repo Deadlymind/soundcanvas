@@ -196,7 +196,11 @@ export function TapPad() {
   const desk = useDesk();
   const { tapping, setTapping } = desk;
   const pad = useRef<HTMLButtonElement>(null);
-  useEffect(() => pad.current?.focus({ preventScroll: true }), []);
+  useEffect(() => {
+    pad.current?.focus({ preventScroll: true });
+    // On a phone the whole pad has to be under the thumb.
+    pad.current?.closest(".studio")?.scrollIntoView({ block: "end" });
+  }, []);
   if (!tapping) return null;
   const { lines, cursor, each } = tapping;
   const now = lines[cursor.line];
@@ -255,7 +259,7 @@ export function TapPad() {
       />
       <div className="buttons">
         <button type="button" className="button button-quiet" onClick={() => tapBack(desk)} disabled={!cursor.line && !cursor.word}>
-          <Undo2 aria-hidden="true" size={18} />
+          <Undo2 aria-hidden="true" size={18} className="turns" />
           {t("One line back")}
         </button>
         <button type="button" className="button button-quiet" onClick={() => finish(desk)} disabled={!cursor.line}>

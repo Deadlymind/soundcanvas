@@ -208,9 +208,6 @@
   opacity: 1;
   background: linear-gradient(to right, var(--lemon) var(--part), #29336c var(--part));
 }
-[dir="rtl"] .transport-play[data-tuning] {
-  transform: scaleX(-1);
-}
 .transport-play[data-tuning] svg {
   visibility: hidden;
 }
@@ -353,6 +350,15 @@
   box-shadow: inset 2px 0 0 var(--lemon);
   touch-action: none;
 }
+/* A narrow piece only shows where a line lies. */
+.time-line {
+  container-type: inline-size;
+}
+@container (max-width: 40px) {
+  .time-line span {
+    display: none;
+  }
+}
 .time-line:hover {
   background: #3d4a97;
 }
@@ -373,19 +379,20 @@
   background: var(--ground);
   color: var(--ink);
 }
+/* Long words get more room than short ones. */
 .tabs {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  display: flex;
   background: color-mix(in srgb, var(--ink) 9%, var(--ground));
 }
 .tabs button {
+  flex: 1 1 auto;
   display: grid;
   justify-items: center;
   align-content: center;
   gap: 5px;
   min-width: 0;
   min-height: 64px;
-  padding: 8px 2px;
+  padding: 8px 5px;
   border: 0;
   background: transparent;
   color: var(--quiet);
@@ -395,8 +402,8 @@
 }
 .tabs button > span {
   max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
+  hyphens: auto;
 }
 .tabs button:hover {
   color: var(--ink);
@@ -864,7 +871,7 @@
 /* While tapping, the desk turns coral and there is one thing to do. */
 .tap {
   display: grid;
-  align-content: center;
+  align-content: safe center;
   justify-items: center;
   gap: 18px;
   overflow-y: auto;
@@ -1145,6 +1152,9 @@
   .bar-saved {
     display: none;
   }
+  .bar-saved + .bar-steps {
+    margin-inline-start: auto;
+  }
 }
 /* Small screens: the stage on top, the tabs at the thumb, the desk in between. */
 @media (max-width: 1020px) {
@@ -1226,6 +1236,7 @@
   .bar .bar-export {
     padding-inline: 18px;
   }
+
   .transport {
     padding-block: 5px;
     gap: 0;
@@ -1287,6 +1298,13 @@
   }
   .tap-hint {
     display: none;
+  }
+  /* The pad needs the room, and it stops and starts the song by itself. */
+  .studio:has(.tap) .transport {
+    display: none;
+  }
+  .studio:has(.tap) .view {
+    height: min((100vw - 24px) / var(--ratio), 25svh);
   }
   .export {
     width: 100%;

@@ -60,6 +60,10 @@
   aspect-ratio: 16 / 10;
   background: var(--night);
 }
+.dark .bill canvas {
+  outline: 1.5px solid var(--line);
+  outline-offset: -1.5px;
+}
 .bill strong {
   display: block;
   margin-top: 14px;

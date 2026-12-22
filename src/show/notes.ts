@@ -50,9 +50,11 @@ class Notes extends Ear {
 
 function analysisOf({ seconds, loud, lit: windows }: Sketch): Analysis {
   const beats = Float32Array.from({ length: Math.round(seconds / beat) }, (_, i) => i * beat);
+  const fine = Float32Array.from({ length: seconds * pace + 1 }, (_, i) => between(loud, cellPace, i / pace));
   return {
     seconds,
-    loud: Float32Array.from({ length: seconds * pace + 1 }, (_, i) => between(loud, cellPace, i / pace)),
+    loud: fine,
+    swing: fine.map((value) => value ** 1.5 * 0.86),
     beats: { tempo: 60 / beat, times: beats, force: beats.map((time) => between(loud, cellPace, time)) },
     lift: 0,
     cells: Float32Array.from(windows, (on, i) => (on ? lit : dark)[i % tones] / 100),

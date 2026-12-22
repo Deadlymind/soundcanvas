@@ -8,6 +8,8 @@ export type Analysis = {
   seconds: number;
   /** Loudness, 0 to 1, `pace` times a second. */
   loud: Float32Array;
+  /** How far the wave swings in each of these readings, 0 to 1. */
+  swing: Float32Array;
   beats: Beats;
   /** Decibels to add so that this recording fills the picture. */
   lift: number;
@@ -91,6 +93,16 @@ export function analyse(thinned: Sound, report?: (part: number) => void): Analys
   const low = Math.min(high - 36, Math.max(share(loud, 0.02), high - 48));
   for (let i = 0; i < count; i += 1) loud[i] = Math.max(0, Math.min(1, (loud[i] - low) / (high - low)));
 
+  // The outline of the wave, against the furthest swing of the track.
+  const swing = new Float32Array(count);
+  let most = 1e-4;
+  for (let i = 0; i < count; i += 1) {
+    const to = Math.min(length, Math.floor(((i + 1) / pace) * rate));
+    for (let at = Math.floor((i / pace) * rate); at < to; at += 1) swing[i] = Math.max(swing[i], Math.abs(left[at]), right ? Math.abs(right[at]) : 0);
+    most = Math.max(most, swing[i]);
+  }
+  for (let i = 0; i < count; i += 1) swing[i] /= most;
+
   // The lowest third of the tones is the bass, which decides how hard a beat hits.
   const third = tones / 3;
   const bass = new Float32Array(count);
@@ -108,7 +120,7 @@ export function analyse(thinned: Sound, report?: (part: number) => void): Analys
   const typical = new Float32Array(tones);
   for (let tone = 0; tone < tones; tone += 1) typical[tone] = Math.max(0.12, share(Float32Array.from({ length: cellCount }, (_, i) => cells[i * tones + tone]), 0.52));
 
-  return { seconds, loud, beats: beatsOf(flux, bass, pace), lift, cells, typical };
+  return { seconds, loud, swing, beats: beatsOf(flux, bass, pace), lift, cells, typical };
 }
 
 /** The value that this share of the list stays below. */

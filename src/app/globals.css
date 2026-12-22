@@ -228,6 +228,10 @@ main:focus {
 .knob:disabled {
   opacity: 0.4;
 }
+/* Signs that point along the line of reading. */
+[dir="rtl"] .turns {
+  transform: scaleX(-1);
+}
 .knob-lit {
   background: var(--lemon);
   color: var(--night);
@@ -416,6 +420,7 @@ header.top .top-sheet a {
 .foot p {
   flex: 1 1 24ch;
   max-width: 60ch;
+  margin-inline-end: auto;
 }
 .foot a {
   color: #ffffff;

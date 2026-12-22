@@ -69,8 +69,10 @@ export type City = { width: number; height: number; houses: House[]; pane: { wid
 export function planCity(sketch: Sketch, width: number, height: number, lot: number): City {
   const count = Math.max(4, Math.min(sketch.loud.length, Math.round(width / lot)));
   const wide = width / count;
-  const columns = Math.max(1, Math.min(6, Math.floor((wide - 5) / 6.5)));
-  const pane = wide < 13 ? { wide: 2, tall: 2.6, gap: 1.6, storey: 5.2 } : { wide: 3.4, tall: 4.6, gap: (wide - 5 - columns * 3.4) / Math.max(1, columns), storey: 8.6 };
+  // A low street gets smaller windows, so that it still has floors enough for all tones.
+  const small = wide < 13 || height < 100;
+  const columns = Math.max(1, Math.min(6, Math.floor(small ? (wide - 2.6) / 3.8 : (wide - 3) / 6.2)));
+  const pane = small ? { wide: 2, tall: 2.6, gap: (wide - 4 - columns * 2) / Math.max(1, columns), storey: 5.2 } : { wide: 3.4, tall: 4.6, gap: (wide - 5 - columns * 3.4) / Math.max(1, columns), storey: 8.6 };
   const houses: House[] = [];
   const cells = sketch.loud.length;
   for (let i = 0; i < count; i += 1) {
