@@ -423,6 +423,17 @@ test.describe("the editor", () => {
     // The work goes on with the song that was there.
     await expect(button(page, "Play")).toBeEnabled();
     await expect(page.locator(".bar-song")).toContainText("Sample song");
+    // On small screens the message stands above the tabs, not on them.
+    for (const size of ["tablet", "phone"] as const) {
+      await page.setViewportSize(sizes[size]);
+      await drop(page, [wrong]);
+      const message = page.getByRole("alert").filter({ hasText: "This browser cannot read that sound file" }).last();
+      await expect(message).toBeVisible();
+      await page.waitForTimeout(500);
+      const [box, tabs] = await Promise.all([message.boundingBox(), page.getByRole("tablist", { name: "Settings" }).boundingBox()]);
+      expect((box?.y ?? 9999) + (box?.height ?? 0), size).toBeLessThanOrEqual(tabs?.y ?? 0);
+      await shoot(page, `editor-message-${size}`);
+    }
   });
 
   test("times words by tapping", async ({ page }) => {
@@ -802,6 +813,17 @@ test.describe("the editor", () => {
   });
 });
 
+/** Its street has been drawn, and nothing sticks out, on a desktop and on a phone. */
+async function onBothSizes(page: Page, name: string): Promise<void> {
+  for (const size of ["phone", "desktop"] as const) {
+    await page.setViewportSize(sizes[size]);
+    await expect.poll(() => page.locator(".lost > img").evaluate((street: HTMLImageElement) => street.naturalWidth)).toBeGreaterThan(0);
+    await settle(page);
+    expect(await overflow(page), size).toEqual([]);
+    await shoot(page, `${name}-${size}`);
+  }
+}
+
 test("says so when a page fails, and tries again", async ({ page }) => {
   // Nothing can be drawn on this page until somebody mends it.
   await page.addInitScript(() => {
@@ -824,7 +846,7 @@ test("says so when a page fails, and tries again", async ({ page }) => {
   const title = page.getByRole("heading", { level: 1 });
   await expect(title).toHaveText("The lights went out");
   expect(await serious(page)).toEqual([]);
-  await shoot(page, "page-failed");
+  await onBothSizes(page, "page-failed");
   await button(page, "Try again").click();
   await expect(title, "still broken").toHaveText("The lights went out");
   await page.evaluate(() => (window as unknown as { mend: () => void }).mend());
@@ -839,9 +861,44 @@ test("shows the way back from an address that does not exist", async ({ page }) 
   expect(answer?.status()).toBe(404);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("No show at this address");
   expect(await serious(page)).toEqual([]);
-  await shoot(page, "page-not-found");
+  await onBothSizes(page, "page-not-found");
   await page.getByRole("link", { name: "Go to the first page" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Give your song a light show");
+});
+
+test.describe("on a later visit", () => {
+  // The copy of the app on the device stays out of the way of all other tests.
+  test.use({ serviceWorkers: "allow" });
+  test("makes and hears songs in the background, also without a connection", async ({ page, context }) => {
+    test.setTimeout(150_000);
+    await page.addInitScript(() => {
+      const workers = { started: 0, failed: 0 };
+      Object.assign(window, { workers });
+      const Real = window.Worker;
+      window.Worker = class extends Real {
+        constructor(address: string | URL, options?: WorkerOptions) {
+          super(address, options);
+          workers.started += 1;
+          this.addEventListener("error", () => {
+            workers.failed += 1;
+          });
+        }
+      };
+    });
+    const workers = () => page.evaluate(() => (window as unknown as { workers: { started: number; failed: number } }).workers);
+    await openEditor(page);
+    expect(await workers()).toEqual({ started: 1, failed: 0 });
+    await page.waitForFunction(() => document.documentElement.dataset.offline === "ready", undefined, { timeout: 50_000 });
+    await context.setOffline(true);
+    await page.reload();
+    await expect(button(page, "Play")).toBeEnabled(making);
+    // A worker that fails would leave the whole work to the page, which would stand still.
+    expect(await workers()).toEqual({ started: 1, failed: 0 });
+    await drop(page, [{ ...wav(2), name: "two notes.wav" }]);
+    await expect(page.locator(".bar-song")).toContainText("two notes.wav", making);
+    await expect(button(page, "Play")).toBeEnabled(making);
+    expect(await workers()).toEqual({ started: 2, failed: 0 });
+  });
 });
 
 test("forgets everything when asked to", async ({ page }) => {

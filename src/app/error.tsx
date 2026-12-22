@@ -7,12 +7,15 @@ import "./pages.css";
 export default function ErrorPage({ retry }: { retry: () => void }) {
   useLocale();
   return (
-    <section className="read lost">
-      <h1>{t("The lights went out")}</h1>
-      <p className="read-lead">{t("Something in this page failed. Your saved work is still on this device.")}</p>
-      <button className="button" type="button" onClick={() => retry()}>
-        {t("Try again")}
-      </button>
+    <section className="lost">
+      <div className="lost-words">
+        <h1>{t("The lights went out")}</h1>
+        <p>{t("Something in this page failed. Your saved work is still on this device.")}</p>
+        <button className="button" type="button" onClick={() => retry()}>
+          {t("Try again")}
+        </button>
+      </div>
+      <img src="/data/lights-out.svg" alt="" width={1440} height={460} />
     </section>
   );
 }

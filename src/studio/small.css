@@ -12,6 +12,10 @@
 }
 /* Small screens: the stage on top, the tabs at the thumb, the desk in between. */
 @media (max-width: 1020px) {
+  /* Messages leave the tabs free. */
+  body:has(.studio) {
+    --k-toast-bottom: 82px;
+  }
   .studio {
     grid-template:
       "bar" auto
@@ -228,10 +232,6 @@
   }
   html:has(.studio:not([data-tapping])) {
     scroll-padding: calc(34svh + 118px) 0 72px;
-  }
-  /* Messages leave the tabs free. */
-  body:has(.studio) .k-toasts {
-    bottom: 74px;
   }
 }
 @media (max-width: 699px) and (max-height: 720px) {

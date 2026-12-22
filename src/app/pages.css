@@ -1,10 +1,11 @@
-/* Pages to read: guide, questions, privacy, and the ones nobody plans to see. */
+/* Pages to read: guide, questions and privacy. */
 .read {
   max-width: 1440px;
   margin-inline: auto;
   padding: clamp(40px, 6vw, 88px) var(--side) clamp(64px, 8vw, 120px);
 }
-.read h1 {
+.read h1,
+.lost h1 {
   font-size: clamp(38px, 6vw, 88px);
   font-weight: 800;
   line-height: 1.02;
@@ -150,12 +151,40 @@
 .rules .button {
   margin-top: 14px;
 }
+/*
+  The pages nobody plans to see. It is always night there, over the street of
+  the first page: with every light out, or with one house missing.
+*/
 .lost {
-  min-height: 62svh;
+  display: flex;
+  flex-direction: column;
+  min-height: calc(100svh - var(--top));
+  background: var(--night);
+  color: #ffffff;
+}
+.lost-words {
   display: grid;
-  align-content: center;
   justify-items: start;
-  gap: 18px;
+  gap: 20px;
+  padding: clamp(40px, 6vw, 88px) var(--aisle) 24px;
+}
+.lost-words p {
+  max-width: 60ch;
+  margin-bottom: 8px;
+  color: #dbe2fb;
+  font-size: clamp(18px, 1.5vw, 21px);
+}
+.lost > img {
+  display: block;
+  width: 100%;
+  height: auto;
+  min-height: 300px;
+  margin-top: auto;
+  object-fit: cover;
+  object-position: 76% 100%;
+}
+.lost :focus-visible {
+  outline-color: var(--lemon);
 }
 @media (max-width: 860px) {
   .acts > li,
