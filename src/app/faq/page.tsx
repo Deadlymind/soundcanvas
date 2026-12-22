@@ -6,8 +6,8 @@ export const metadata = pageMetadata("/faq/", "FAQ", "Formats, sound, length, wo
 
 const questions = [
   ["Will the video include sound?", "Yes. The part of the song you chose goes into the video, with the fades you set."],
-  ["Which format should I export?", "MP4 plays nearly everywhere: phones, video sites, editing programs. WebM is smaller and good for web pages. The export window shows what your browser can make."],
-  ["Why is there no MP4 with AAC sound in my browser?", "Some browsers, mostly on Linux, have no AAC encoder. SoundCanvas then offers WebM first, and an MP4 with Opus sound, which stays silent in some players."],
+  ["Which format should I export?", "MP4 plays nearly everywhere: phones, video sites, editing programs. WebM is good for web pages. The export window shows what your browser can make."],
+  ["Why is WebM the safer choice in my browser?", "An MP4 usually carries AAC sound, and not every browser can make that. It gets Opus sound then, which stays silent in some players, so SoundCanvas offers WebM first."],
   ["How long may a song be?", "Up to ten minutes and 200 MB. The whole of it can go into the video."],
   ["Where are my files processed?", "On your device, inside this browser tab. There is no server that could receive them, and it works without a connection once it has been opened."],
   ["Can I use my own words?", "Yes. Paste them and tap along, or open an .lrc, .srt or .vtt file. Files with a time for each word work too. Words that are stored in the song file come along by themselves."],

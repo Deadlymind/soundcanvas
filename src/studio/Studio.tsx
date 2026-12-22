@@ -2,11 +2,12 @@
 import { Captions, Drum, FolderOpen, Image, Redo2, Scissors, SlidersHorizontal, Undo2, ZoomIn, ZoomOut } from "lucide-react";
 import { type KeyboardEvent, type RefObject, useEffect, useRef, useState } from "react";
 import { t } from "@/i18n";
-import { toast, useCommands, useIntake } from "@/kit";
+import { type Command, toast, useCommands, useIntake } from "@/kit";
 import { player } from "@/sound/player";
 import { styleNames } from "@/show/look";
 import { showName } from "@/show/names";
 import { wakeFonts } from "@/ui/fonts";
+import { useSingleSpace } from "@/ui/keys";
 import { lookKinds, pickFile, pictureKinds, songKinds, wordKinds } from "@/ui/pick-file";
 import { usePlayer } from "@/ui/use-player";
 import { useLocale } from "@/use-locale";
@@ -32,6 +33,13 @@ import "./small.css";
 
 const everything = [songKinds, wordKinds, pictureKinds, lookKinds].join(",");
 
+/** A key stands in the list of shortcuts also while there is nothing to do for it. */
+const always = (command: Command) => {
+  if (command.when !== false) return command;
+  const { run: _, when: __, ...key } = command;
+  return { ...key, id: `${key.id}-key` };
+};
+
 export function Studio() {
   useLocale();
   const desk = useDeskState();
@@ -55,29 +63,37 @@ export function Studio() {
   // Moving through the song works before it can be heard.
   const visible = Boolean(heard) && !tapping;
   const jump = (by: number) => player.seek(player.time + by);
+  // The palette holds on to a command for a while. So each looks up the work when it runs, and never acts on an older one.
+  const latest = useRef(desk);
+  useEffect(() => {
+    latest.current = desk;
+  });
+  useSingleSpace();
   useCommands([
-    { id: "play", title: playing ? t("Pause") : t("Play"), group: t("Play"), keys: "space", run: playOrPause, when: calm },
-    { id: "tap", title: t("Tap"), group: t("Words"), keys: "space", run: () => tapNow(desk), when: Boolean(tapping), onlyKeys: true },
-    { id: "back", title: t("Back one second"), group: t("Play"), keys: "left", run: () => jump(-1), when: visible },
-    { id: "ahead", title: t("Ahead one second"), group: t("Play"), keys: "right", run: () => jump(1), when: visible },
-    { id: "far-back", title: t("Back five seconds"), group: t("Play"), keys: "shift+left", run: () => jump(-5), when: visible },
-    { id: "far-ahead", title: t("Ahead five seconds"), group: t("Play"), keys: "shift+right", run: () => jump(5), when: visible },
-    { id: "undo", title: t("Undo"), group: t("Edit"), keys: "mod+z", run: undo, when: canUndo && !tapping },
-    { id: "redo", title: t("Redo"), group: t("Edit"), keys: ["mod+shift+z", "mod+y"], run: redo, when: canRedo && !tapping },
-    { id: "nudge", title: t("Move the line or handle in focus"), group: t("Edit"), keys: ["left", "right"], when: calm },
-    { id: "nudge-far", title: t("Move it by a whole second"), group: t("Edit"), keys: ["shift+left", "shift+right"], when: calm },
+    ...[
+      { id: "play", title: playing ? t("Pause") : t("Play"), group: t("Play"), keys: "space", run: playOrPause, when: calm },
+      { id: "back", title: t("Back one second"), group: t("Play"), keys: "left", run: () => jump(-1), when: visible },
+      { id: "ahead", title: t("Ahead one second"), group: t("Play"), keys: "right", run: () => jump(1), when: visible },
+      { id: "far-back", title: t("Back five seconds"), group: t("Play"), keys: "shift+left", run: () => jump(-5), when: visible },
+      { id: "far-ahead", title: t("Ahead five seconds"), group: t("Play"), keys: "shift+right", run: () => jump(5), when: visible },
+      { id: "undo", title: t("Undo"), group: t("Edit"), keys: "mod+z", run: undo, when: canUndo && !tapping },
+      { id: "redo", title: t("Redo"), group: t("Edit"), keys: ["mod+shift+z", "mod+y"], run: redo, when: canRedo && !tapping },
+    ].map(always),
+    { id: "nudge", title: t("Move the line or handle in focus"), group: t("Edit"), keys: ["left", "right"] },
+    { id: "nudge-far", title: t("Move it by a whole second"), group: t("Edit"), keys: ["shift+left", "shift+right"] },
+    { id: "start-here", title: t("Start the clip here"), group: t("Edit"), run: () => cutHere(latest.current, "start"), when: calm },
+    { id: "end-here", title: t("End the clip here"), group: t("Edit"), run: () => cutHere(latest.current, "end"), when: calm },
+    { id: "over", title: t("Start over"), group: t("Edit"), also: "new reset", run: () => latest.current.startOver(), when: canUndo || desk.draft.savedAt !== null },
+    { id: "tap", title: t("Tap"), group: t("Words"), keys: "space", run: () => tapNow(latest.current), when: Boolean(tapping), onlyKeys: true },
+    { id: "tapping", title: t("Tap along"), group: t("Words"), also: "lyrics timing sync", run: () => startTapping(latest.current, "line"), when: calm && desk.lines.length > 0 },
+    { id: "words", title: t("Open .lrc, .srt or .vtt"), group: t("Words"), also: "lyrics subtitles", run: () => pickFile(wordKinds, (file) => void latest.current.openWords(file)) },
     { id: "open", title: t("Open a song"), group: t("File"), keys: "mod+o", also: "music audio mp3", run: choose },
+    { id: "sample", title: t("Use the sample song"), group: t("File"), run: () => latest.current.bringSample(), when: song?.sample === false },
+    { id: "picture", title: t("Choose a picture"), group: t("File"), also: "background photo cover", run: () => pickFile(pictureKinds, (file) => void latest.current.openPicture(file)) },
     // The keys stay taken while words are tapped, or the browser would save the page.
-    { id: "export", title: t("Export video"), group: t("File"), keys: "mod+s", also: "save mp4 webm download", run: () => (tapping ? toast.info(t("First finish the tapping"), { id: "tapping" }) : setExporting(true)) },
-    { id: "png", title: t("Save this picture"), group: t("File"), also: "png image", run: () => void take(pictureFile(desk)), when: ready },
-    { id: "wav", title: t("Save the sound as WAV"), group: t("File"), run: () => void take(soundFile(desk)), when: ready },
-    { id: "picture", title: t("Choose a picture"), group: t("File"), also: "background photo cover", run: () => pickFile(pictureKinds, (file) => void desk.openPicture(file)) },
-    { id: "words", title: t("Open .lrc, .srt or .vtt"), group: t("File"), also: "lyrics subtitles", run: () => pickFile(wordKinds, (file) => void desk.openWords(file)) },
-    { id: "tapping", title: t("Tap along"), group: t("Words"), also: "lyrics timing sync", run: () => startTapping(desk, "line"), when: calm && desk.lines.length > 0 },
-    { id: "start-here", title: t("Start the clip here"), group: t("Edit"), run: () => cutHere(desk, "start"), when: calm },
-    { id: "end-here", title: t("End the clip here"), group: t("Edit"), run: () => cutHere(desk, "end"), when: calm },
-    { id: "sample", title: t("Use the sample song"), group: t("File"), run: desk.bringSample, when: song?.sample === false },
-    { id: "over", title: t("Start over"), group: t("Edit"), also: "new reset", run: desk.startOver, when: canUndo || desk.draft.savedAt !== null },
+    { id: "export", title: t("Export video"), group: t("File"), keys: "mod+s", also: "save mp4 webm download", run: () => (latest.current.tapping ? toast.info(t("First finish the tapping"), { id: "tapping" }) : setExporting(true)) },
+    { id: "png", title: t("Save this picture"), group: t("File"), also: "png image", run: () => void take(pictureFile(latest.current)), when: ready },
+    { id: "wav", title: t("Save the sound as WAV"), group: t("File"), run: () => void take(soundFile(latest.current)), when: ready },
     ...styleNames.map((style) => ({ id: `show-${style}`, title: t("Show: {name}", { name: showName(style) }), group: t("Show"), run: () => setLook({ style }), when: desk.look.style !== style })),
   ]);
 

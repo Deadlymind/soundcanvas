@@ -12,7 +12,7 @@ import { sampleMoment, sceneOf } from "@/show/scene";
 import { drawShow } from "@/show/show";
 import { lineAt, singingTimes, sung, timedOf } from "@/show/words";
 import { canvasFonts } from "@/ui/fonts";
-import { keepArrows } from "@/ui/keep-arrows";
+import { choiceKeys } from "@/ui/keys";
 import { onFrame } from "@/ui/ticker";
 import { clock } from "@/ui/time";
 import { unseen, useCanvas } from "@/ui/use-canvas";
@@ -104,7 +104,7 @@ export function SingAlong() {
           <legend className="hidden">How the words look</legend>
           {wordStyles.map((name) => (
             <label key={name}>
-              <input type="radio" name="sing-style" value={name} checked={style === name} onChange={() => setStyle(name)} onKeyDown={keepArrows} />
+              <input type="radio" name="sing-style" value={name} checked={style === name} onChange={() => setStyle(name)} onKeyDown={choiceKeys} />
               <span translate="no">{wordStyleName(name)}</span>
             </label>
           ))}

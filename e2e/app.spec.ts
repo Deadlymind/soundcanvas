@@ -101,7 +101,9 @@ const serious = async (page: Page): Promise<string[]> => {
 };
 
 /** The first words or sign in an element that are too faint on what lies behind them right now. */
-const faint = (element: Element): string | null => {
+const faint = async (element: Element): Promise<string | null> => {
+  // Colours that have just changed are there with the next picture.
+  await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
   const canvas = document.createElement("canvas");
   canvas.width = 1;
   canvas.height = 1;
@@ -119,12 +121,15 @@ const faint = (element: Element): string | null => {
     const words = [...one.childNodes].some((node) => node.nodeType === Node.TEXT_NODE && node.textContent?.trim());
     const { color, fontSize, fontWeight } = getComputedStyle(one);
     const size = Number.parseFloat(fontSize);
-    const { width, height } = one.getBoundingClientRect();
+    const { x, y, width, height } = one.getBoundingClientRect();
     if ((!sign && !words) || size < 1 || width < 2 || height < 2) continue;
+    // Everything that lies there, also what is not around it in the page, like the stage behind the header.
+    const there = document.elementsFromPoint(x + width / 2, y + height / 2);
+    const inner: Element[] = [];
+    let outer: Element | null = one;
+    for (; outer && !there.includes(outer); outer = outer.parentElement) inner.unshift(outer);
     let ground = lay("#ffffff");
-    const above: Element[] = [];
-    for (let outer: Element | null = one; outer; outer = outer.parentElement) above.unshift(outer);
-    for (const outer of above) ground = lay(getComputedStyle(outer).backgroundColor);
+    for (const behind of [...(outer ? there.slice(there.indexOf(outer)).reverse() : []), ...inner]) ground = lay(getComputedStyle(behind).backgroundColor);
     const ink = lay(color);
     const contrast = (Math.max(ground, ink) + 0.05) / (Math.min(ground, ink) + 0.05);
     const large = size >= 24 || (size >= 18.66 && Number(fontWeight) >= 700);
@@ -550,6 +555,23 @@ test.describe("the editor", () => {
     await page.keyboard.press("Space");
     await expect(page.locator(".tap-now")).toHaveText("It only has one note");
     await shoot(page, "editor-tapping");
+    // After a mistake the space bar taps again, and does not go back once more.
+    await button(page, "One line back").click();
+    await expect(page.locator(".tap-now")).toHaveText("The kettle knows a song");
+    await page.waitForTimeout(700);
+    await page.keyboard.press("Space");
+    await expect(page.locator(".tap-now")).toHaveText("It only has one note");
+    // The same after a choice, and a bar that is held down is one tap.
+    await pick(page, "Each word");
+    await page.waitForTimeout(300);
+    for (let i = 0; i < 6; i += 1) await page.keyboard.down("Space");
+    await page.keyboard.up("Space");
+    await expect(page.locator(".tap-now [data-lit]")).toHaveText(["It "]);
+    await page.locator(".tap-now").click();
+    for (let i = 0; i < 6; i += 1) await page.keyboard.down("Space");
+    await page.keyboard.up("Space");
+    await expect(page.locator(".tap-now [data-lit]")).toHaveText(["It ", "only "]);
+    await pick(page, "Each line");
     await page.waitForTimeout(600);
     await pad.click();
     await expect(page.locator(".tap-now")).toHaveText("But what a note it is");
@@ -577,6 +599,33 @@ test.describe("the editor", () => {
     await page.getByLabel("Starts at").press("Enter");
     await expect.poll(async () => apart(beside, await seen(stage(page))), { message: "the line has left the picture" }).toBeGreaterThan(0.2);
     expect(problems).toEqual([]);
+  });
+
+  test("lists its keys, and runs a command on the work as it is now", async ({ page }) => {
+    await openEditor(page);
+    await page.keyboard.press("?");
+    const keys = page.getByRole("dialog", { name: "Keyboard shortcuts" });
+    for (const name of ["Play", "Undo", "Redo", "Move the line or handle in focus", "Export video"]) await expect(keys.getByText(name, { exact: true }).last()).toBeVisible();
+    await shoot(page, "editor-shortcuts");
+    await page.keyboard.press("Escape");
+    // Click on a show, press the space bar, listen.
+    await pick(page, "Terrain");
+    await page.keyboard.press("Space");
+    await expect(button(page, "Pause")).toBeVisible();
+    await page.keyboard.press("Space");
+    await expect(button(page, "Play")).toBeVisible();
+    // From the second change on the list of commands stays the same. They still have to see the newest work.
+    const title = page.getByLabel("Song title", { exact: true });
+    for (const name of ["Kettle", "Kettle at five", "Kettle at six"]) await title.fill(name);
+    const command = async (name: string) => {
+      await page.keyboard.press("ControlOrMeta+k");
+      const palette = page.getByRole("dialog", { name: "Commands" });
+      await palette.getByRole("combobox").fill(name);
+      await expect(palette.getByRole("option", { selected: true })).toContainText(name);
+      await page.keyboard.press("Enter");
+    };
+    const picture = await saved(page, () => command("Save this picture"));
+    expect(picture.name).toBe("Kettle at six.png");
   });
 
   test("sets the clip with the keyboard, and finds the best part", async ({ page }) => {

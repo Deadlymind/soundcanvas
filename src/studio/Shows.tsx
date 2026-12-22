@@ -7,7 +7,7 @@ import { showName } from "@/show/names";
 import { goodMoment, sceneOf } from "@/show/scene";
 import { drawShow } from "@/show/show";
 import { canvasFonts } from "@/ui/fonts";
-import { keepArrows } from "@/ui/keep-arrows";
+import { choiceKeys } from "@/ui/keys";
 import { unseen, useCanvas } from "@/ui/use-canvas";
 import { useLocale } from "@/use-locale";
 import { useDesk } from "./desk";
@@ -40,7 +40,7 @@ function Show({ style, turn }: { style: StyleName; turn: number }) {
   );
   return (
     <label className="shows-one">
-      <input type="radio" name="show" value={style} checked={look.style === style} onChange={() => setLook({ style })} onKeyDown={keepArrows} />
+      <input type="radio" name="show" value={style} checked={look.style === style} onChange={() => setLook({ style })} onKeyDown={choiceKeys} />
       <canvas ref={canvas} {...unseen} />
       <span translate="no">{showName(style)}</span>
     </label>

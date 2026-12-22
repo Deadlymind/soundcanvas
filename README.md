@@ -13,7 +13,7 @@ SoundCanvas gives a song a light show and saves it as a video with sound. It run
 - **What the file knows.** Title, artist, cover and words are read from the tags of MP3, M4A, FLAC, Ogg and WAV files.
 - **The beat.** It is found by listening and can drive a flash, a zoom or both, as strongly as you set it. Flashes never come more than twice a second.
 - **Your own look.** Six palettes or four colours of your own, sensitivity, detail, title and artist, and a picture behind the show with dimming and blur. A look can be kept, and shared as a file.
-- **Any part of the song.** Listen anywhere and cut there, drag the ends of the clip, type exact times, or take the best 15 or 30 seconds. Both ends can fade.
+- **Any part of the song.** Listen anywhere and cut there, drag the ends of the clip, type exact times, or take the best 15, 30 or 60 seconds. Both ends can fade.
 - **Four shapes and four sizes.** 16:9, 1:1, 9:16 and 4:5, from 720p to 4K, at 30 or 60 pictures a second, as MP4 or WebM.
 - **More to take home.** The current picture as PNG, the clip as WAV, the words as `.lrc` or `.srt`.
 - **Undo and a draft.** Every step can be taken back, and a closed tab loses nothing.

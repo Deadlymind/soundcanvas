@@ -82,6 +82,8 @@ export function runCommand(id: string): void {
     ?.run?.();
 }
 
+const pressed = "button, a, summary, input:is([type=checkbox], [type=radio], [type=color], [type=file]), [role=button], [role=checkbox], [role=radio], [role=switch], [role=tab], [role=option], [role^=menuitem]";
+
 /** Listens for the keys. Mounted once, by <Kit>. */
 export function useCommandKeys(): void {
   useEffect(() => {
@@ -96,8 +98,8 @@ export function useCommandKeys(): void {
         if (!hit) continue;
         if (writing && !(command.whileWriting ?? hit.includes("mod"))) continue;
         if (dialog && !(event.target instanceof Node && dialog.contains(event.target) && dialog.hasAttribute("data-commands"))) continue;
-        // Space and Enter belong to the button that has the focus.
-        if ((hit === "space" || hit === "enter") && event.target instanceof HTMLElement && event.target.closest("button, a, summary, [role=button]")) continue;
+        // Space and Enter belong to the button, switch or tab that has the focus. A slider leaves them free: playing goes on after a drag.
+        if ((hit === "space" || hit === "enter") && event.target instanceof HTMLElement && event.target.closest(pressed)) continue;
         event.preventDefault();
         command.run();
         return;

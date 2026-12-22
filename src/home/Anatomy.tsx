@@ -7,7 +7,7 @@ import { beatBefore } from "@/sound/beat";
 import { noteName } from "@/sound/ear";
 import { player } from "@/sound/player";
 import { mix, palettes } from "@/show/colour";
-import { keepArrows } from "@/ui/keep-arrows";
+import { keepArrows } from "@/ui/keys";
 import { onFrame } from "@/ui/ticker";
 import { clock } from "@/ui/time";
 import { unseen, useCanvas } from "@/ui/use-canvas";

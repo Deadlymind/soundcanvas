@@ -5,7 +5,7 @@ import { type PointerEvent, type RefObject, useEffect, useRef, useState } from "
 import { t } from "@/i18n";
 import { player } from "@/sound/player";
 import { fadeAt } from "@/show/show";
-import { keepArrows } from "@/ui/keep-arrows";
+import { keepArrows } from "@/ui/keys";
 import { onFrame } from "@/ui/ticker";
 import { fineClock } from "@/ui/time";
 import { useCanvas } from "@/ui/use-canvas";

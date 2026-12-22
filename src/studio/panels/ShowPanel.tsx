@@ -10,7 +10,7 @@ import { showNote } from "@/show/names";
 import { goodMoment, sceneOf } from "@/show/scene";
 import { drawShow } from "@/show/show";
 import { canvasFonts } from "@/ui/fonts";
-import { keepArrows } from "@/ui/keep-arrows";
+import { choiceKeys } from "@/ui/keys";
 import { lookKinds, pickFile } from "@/ui/pick-file";
 import { unseen, useCanvas } from "@/ui/use-canvas";
 import { useLocale } from "@/use-locale";
@@ -39,7 +39,7 @@ export function ShowPanel() {
           </legend>
           {paletteNames.map((name) => (
             <label key={name} title={paletteLabel(name)}>
-              <input type="radio" name="palette" checked={paletteOf(look.colours) === name} onChange={() => setLook({ colours: palettes[name] })} onKeyDown={keepArrows} />
+              <input type="radio" name="palette" checked={paletteOf(look.colours) === name} onChange={() => setLook({ colours: palettes[name] })} onKeyDown={choiceKeys} />
               <Swatch colours={palettes[name]} />
               <span className="hidden" translate="no">
                 {paletteLabel(name)}

@@ -1,7 +1,7 @@
 "use client";
 import { t } from "@/i18n";
 import { shapeName } from "@/show/names";
-import { keepArrows } from "@/ui/keep-arrows";
+import { choiceKeys } from "@/ui/keys";
 import { useLocale } from "@/use-locale";
 import { shapeNames, shapes } from "@/video/formats";
 import { cutHere, takeBest } from "../cut";
@@ -27,7 +27,7 @@ export function ClipPanel() {
           </legend>
           {shapeNames.map((shape) => (
             <label key={shape}>
-              <input type="radio" name="shape" checked={project.shape === shape} onChange={() => set((now) => ({ ...now, shape }))} onKeyDown={keepArrows} />
+              <input type="radio" name="shape" checked={project.shape === shape} onChange={() => set((now) => ({ ...now, shape }))} onKeyDown={choiceKeys} />
               <i style={{ aspectRatio: `${shapes[shape][0]} / ${shapes[shape][1]}` }} aria-hidden="true" />
               <span translate="no">
                 {shapeName(shape)} <bdi>{shapes[shape].join(":")}</bdi>

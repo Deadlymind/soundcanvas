@@ -267,7 +267,16 @@ export function TapPad() {
         onChange={(next) => setTapping({ ...tapping, each: next, cursor: { line: cursor.line, word: 0 } })}
       />
       <div className="buttons">
-        <button type="button" className="button button-quiet" onClick={() => tapBack(desk)} disabled={!cursor.line && !cursor.word}>
+        <button
+          type="button"
+          className="button button-quiet"
+          onClick={() => {
+            tapBack(desk);
+            // The next press of the space bar is a tap again.
+            pad.current?.focus({ preventScroll: true });
+          }}
+          disabled={!cursor.line && !cursor.word}
+        >
           <Undo2 aria-hidden="true" size={18} className="turns" />
           {t("One line back")}
         </button>

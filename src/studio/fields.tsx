@@ -1,7 +1,7 @@
 "use client";
 // The controls of the panels. Everything that slides also has a field to type in.
 import { type ReactNode, useEffect, useId, useState } from "react";
-import { keepArrows } from "@/ui/keep-arrows";
+import { choiceKeys, keepArrows } from "@/ui/keys";
 import { exactClock, readClock } from "@/ui/time";
 
 const shown = (value: number, step: number) => String(Number(value.toFixed(step < 0.1 ? 2 : step < 1 ? 1 : 0)));
@@ -116,7 +116,7 @@ export function Choice<T extends string | number>({ label, value, options, onCha
       <div>
         {options.map((option) => (
           <label key={option.value}>
-            <input type="radio" name={name} checked={value === option.value} onChange={() => onChange(option.value)} onKeyDown={keepArrows} />
+            <input type="radio" name={name} checked={value === option.value} onChange={() => onChange(option.value)} onKeyDown={choiceKeys} />
             <span translate="no">{option.label}</span>
           </label>
         ))}

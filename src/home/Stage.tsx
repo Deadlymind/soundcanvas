@@ -18,7 +18,7 @@ import { sampleTown } from "@/show/sample-town";
 import { setFont } from "@/show/type";
 import { singingTimes, timedOf } from "@/show/words";
 import { canvasFonts, wakeFonts } from "@/ui/fonts";
-import { keepArrows } from "@/ui/keep-arrows";
+import { keepArrows, useSingleSpace } from "@/ui/keys";
 import { keepPainting, onFrame, repaint } from "@/ui/ticker";
 import { clock } from "@/ui/time";
 import { useCalm } from "@/ui/use-calm";
@@ -248,6 +248,7 @@ export function Stage() {
 
   const intake = useIntake({ accept: "audio/*,.mp3,.m4a,.wav,.ogg,.flac,.aac,.opus", onFiles: ([file]) => void openOwn(file), dropText: t("Drop your song to see it") });
   const name = showName(showAt(show));
+  useSingleSpace();
   useCommands([
     { id: "play", title: playing ? t("Pause") : t("Play"), group: t("Show"), keys: "space", run: toggle },
     { id: "next-show", title: t("Next show"), group: t("Show"), keys: "right", run: () => next(1) },
