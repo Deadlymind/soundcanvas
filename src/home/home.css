@@ -13,7 +13,7 @@
   isolation: isolate;
   overflow: clip;
   /* As high as the window, and higher where the words of a language need it. */
-  min-height: clamp(660px, 100svh, 1120px);
+  min-height: clamp(600px, 100svh, 1120px);
   margin-top: calc(var(--top) * -1);
   display: grid;
   align-items: start;
@@ -94,7 +94,7 @@
 .stage[data-on] .stage-moon {
   --size: 56px;
   z-index: 6;
-  left: var(--side);
+  left: var(--aisle);
   top: calc(100% - var(--rail) / 2 - 28px);
   padding: 0;
   transition:
@@ -108,7 +108,7 @@
   height: 24px;
 }
 [dir="rtl"] .stage[data-on] .stage-moon {
-  left: calc(100% - var(--side) - var(--size));
+  left: calc(100% - var(--aisle) - var(--size));
 }
 .stage-tuning {
   display: grid;
@@ -139,7 +139,7 @@
   z-index: 3;
   width: min(62%, 900px);
   padding: calc(var(--top) + clamp(26px, 6.4svh, 64px)) 0 calc(var(--rail) + var(--town) * 0.56);
-  margin-inline-start: var(--side);
+  margin-inline-start: var(--aisle);
   pointer-events: none;
 }
 .headline {
@@ -217,12 +217,12 @@
   display: flex;
   align-items: center;
   gap: 12px 24px;
-  padding-inline: var(--side);
+  padding-inline: var(--aisle);
   background: var(--deep);
   transition: padding 0.45s cubic-bezier(0.5, 0, 0.15, 1);
 }
 .stage[data-on] .stage-rail {
-  padding-inline-start: calc(var(--side) + 78px);
+  padding-inline-start: calc(var(--aisle) + 78px);
 }
 .stage-switch {
   display: flex;
@@ -329,13 +329,13 @@
 @media (orientation: landscape) and (max-height: 560px) {
   .stage {
     --rail: 64px;
-    --town: clamp(84px, 26svh, 130px);
+    --town: clamp(72px, 24svh, 130px);
     --moon: clamp(104px, 30svh, 150px);
-    min-height: max(100svh, 360px);
+    min-height: max(100svh, 340px);
   }
   .stage-words {
-    width: 60%;
-    padding-top: calc(var(--top) + 8px);
+    width: 66%;
+    padding: calc(var(--top) + 8px) 0 calc(var(--rail) + var(--town) * 0.4);
   }
   .headline {
     font-size: calc(clamp(32px, 5.4vw, 60px) * var(--fit, 1));
@@ -343,9 +343,24 @@
   .stage-more {
     gap: 14px;
     margin-top: 10px;
+    transition: opacity 0.2s;
+  }
+  .stage[data-playing] .stage-more {
+    opacity: 0;
+    visibility: hidden;
+  }
+  .stage-shade::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(to right, rgb(11 18 56 / 0.88) 54%, rgb(11 18 56 / 0) 78%);
+    transition: opacity 0.25s;
+  }
+  .stage[data-playing] .stage-shade::after {
+    opacity: 0;
   }
   .stage-more p {
-    max-width: 60ch;
+    max-width: 64ch;
     font-size: 16px;
     line-height: 1.4;
   }

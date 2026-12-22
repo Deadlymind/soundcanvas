@@ -45,6 +45,8 @@
 
   --top: 60px;
   --side: clamp(20px, 3.6vw, 56px);
+  /* Header, stage and footer run from edge to edge. On very wide screens their words stay closer together. */
+  --aisle: max(var(--side), (100vw - 1760px) / 2);
   color-scheme: light;
 }
 .dark {
@@ -305,7 +307,8 @@ input[type="range"]:disabled {
   align-items: center;
   gap: 8px;
   min-height: var(--top);
-  padding-inline: var(--side);
+  /* The last button has air around its sign, so the sign ends where the page does. */
+  padding-inline: var(--aisle) calc(var(--aisle) - 12px);
   background: var(--night);
   color: #ffffff;
 }
@@ -410,7 +413,7 @@ header.top .top-sheet a {
 .foot {
   background: var(--deep);
   color: #c6cfee;
-  padding: 34px var(--side) 40px;
+  padding: 34px var(--aisle) 40px;
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;

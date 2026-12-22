@@ -38,6 +38,20 @@ const seen = (canvas: Locator): Promise<number[]> =>
   });
 const apart = (a: readonly number[], b: readonly number[]) => a.reduce((sum, value, i) => sum + Math.abs(value - b[i]), 0) / a.length;
 
+/** A finger on the glass: down at a place, along by so much, and up again. */
+async function swipe(page: Page, from: { x: number; y: number }, by: { x: number; y: number }): Promise<void> {
+  const glass = await page.context().newCDPSession(page);
+  const at = (part: number) => [{ x: from.x + by.x * part, y: from.y + by.y * part }];
+  await glass.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: at(0) });
+  for (let step = 1; step <= 10; step += 1) {
+    await glass.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: at(step / 10) });
+    await page.waitForTimeout(16);
+  }
+  await glass.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await glass.detach();
+}
+const scrolled = (page: Page) => page.evaluate(() => Math.round(window.scrollY));
+
 /** Drops files on the page, as from a folder. */
 const drop = (page: Page, files: Sample[]) =>
   page.evaluate(
@@ -257,8 +271,9 @@ test.describe("the first page", () => {
       await settle(page);
       expect(await overflow(page), `${width}`).toEqual([]);
       await expect(button(page, "Sound on")).toBeInViewport({ ratio: 0.6 });
+      await expect(page.getByRole("link", { name: "Open this show in the editor" }), `the way on at ${width}`).toBeInViewport({ ratio: 1 });
       await button(page, "Next show").click();
-      await page.waitForTimeout(700);
+      await page.waitForTimeout(1300);
       await shoot(page, `home-${width}`);
       await page.goto("/editor/");
       await expect(page.locator(".transport-play[data-tuning]")).toHaveCount(0, making);
@@ -284,6 +299,14 @@ test.describe("the first page", () => {
     await expect(page.locator(".stage-name")).toHaveText("Fireworks");
     await page.waitForTimeout(700);
     await shoot(page, "home-phone-fireworks");
+    // A finger along the sky changes the show, and one that goes up scrolls the page.
+    await swipe(page, { x: 320, y: 420 }, { x: -220, y: 6 });
+    await expect(page.locator(".stage-name")).toHaveText("Terrain");
+    expect(await scrolled(page)).toBe(0);
+    await swipe(page, { x: 200, y: 520 }, { x: 4, y: -240 });
+    await expect.poll(() => scrolled(page)).toBeGreaterThan(120);
+    await expect(page.locator(".stage-name")).toHaveText("Terrain");
+    await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
     // With the pause the words come back, in front of a dimmed show.
     await button(page, "Pause").first().tap();
     await expect(button(page, "Choose your song")).toBeVisible();
@@ -469,6 +492,34 @@ test.describe("the editor", () => {
     await expect(page.getByRole("slider", { name: "Start of the clip" })).toHaveAttribute("aria-valuenow", String(start));
   });
 
+  test("looks closer at the song, and the street follows the lamp", async ({ page }) => {
+    await page.setViewportSize(sizes.desktop);
+    await openEditor(page);
+    const street = page.locator(".time");
+    const left = () => street.evaluate((area) => Math.round(area.scrollLeft));
+    const place = page.getByRole("slider", { name: "Place in the song" });
+    await place.press("Home");
+    for (let i = 0; i < 3; i += 1) await button(page, "Look closer at the song").click();
+    await expect.poll(() => street.evaluate((area) => area.scrollWidth / area.clientWidth)).toBeGreaterThan(5);
+    const box = (await street.boundingBox()) as { x: number; y: number; width: number };
+    const before = await left();
+    // Held at the edge, the lamp pulls the street along, and stays under the pointer.
+    await page.mouse.move(box.x + box.width / 2, box.y + 60);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width - 6, box.y + 60, { steps: 5 });
+    await expect.poll(left).toBeGreaterThan(before + 900);
+    await shoot(page, "editor-closer");
+    await page.mouse.up();
+    const lamp = await place.evaluate((input: HTMLInputElement) => (Number(input.value) / Number(input.max)) * input.clientWidth);
+    expect(Math.abs(lamp - (await left()) - (box.width - 6))).toBeLessThan(24);
+    // The keys take it back, and the street comes along.
+    await page.waitForTimeout(500);
+    await place.press("Home");
+    await expect.poll(left).toBe(0);
+    for (let i = 0; i < 3; i += 1) await button(page, "Show more of the song").click();
+    await expect.poll(() => street.evaluate((area) => area.scrollWidth - area.clientWidth)).toBeLessThanOrEqual(1);
+  });
+
   test("lets the beat flash and zoom", async ({ page }) => {
     await page.setViewportSize(sizes.desktop);
     await openEditor(page);
@@ -625,6 +676,17 @@ test.describe("the editor", () => {
     await shoot(page, "editor-phone-ready");
     await expect(button(page, "Export video")).toBeInViewport();
     await expect(video(page)).toBeInViewport();
+    // A finger that goes up scrolls the page wherever it starts: on the stage, or on a line of the words.
+    const line = (await page.locator(".time-line").nth(3).boundingBox()) as { x: number; y: number };
+    for (const from of [{ x: 200, y: 200 }, { x: line.x + 8, y: line.y + 12 }]) {
+      await swipe(page, from, { x: 5, y: -180 });
+      await expect.poll(() => scrolled(page)).toBeGreaterThan(80);
+      await expect(video(page)).toBeInViewport({ ratio: 1 });
+      await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
+      await expect.poll(() => scrolled(page)).toBe(0);
+    }
+    await expect(button(page, "Play")).toBeVisible();
+    await expect(button(page, "Undo")).toBeDisabled();
     await pick(page, "Terrain");
     await button(page, "Undo").tap();
     await expect(page.getByRole("radio", { name: "Orbit" })).toBeChecked();

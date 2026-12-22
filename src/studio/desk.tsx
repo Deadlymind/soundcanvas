@@ -36,9 +36,9 @@ export type Desk = {
   look: Look;
   set: (change: Change, label?: string) => void;
   setLook: (change: Partial<Look>, label?: string) => void;
-  /** Shows a change while a handle is held. `settle` turns it into one undo step. */
+  /** Shows a change while a handle is held. `settle` turns it into one undo step, or forgets it. */
   tryOut: (change: Change) => void;
-  settle: () => void;
+  settle: (keep?: boolean) => void;
   undo: () => void;
   redo: () => void;
   canUndo: boolean;
@@ -291,12 +291,15 @@ export function useDeskState(): Desk {
     trying.current = change(trying.current ?? latest.current);
     setTrial(trying.current);
   }, []);
-  const settle = useCallback(() => {
-    const { current } = trying;
-    trying.current = null;
-    setTrial(null);
-    if (current) set(current);
-  }, [set]);
+  const settle = useCallback(
+    (keep = true) => {
+      const { current } = trying;
+      trying.current = null;
+      setTrial(null);
+      if (current && keep) set(current);
+    },
+    [set],
+  );
 
   const openPicture = useCallback(
     async (file: File) => {

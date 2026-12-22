@@ -43,6 +43,11 @@ export function Timeline({ zoomer }: { zoomer: React.Ref<Zoom> }) {
   const layer = useRef<{ canvas: HTMLCanvasElement; made: readonly unknown[] } | null>(null);
   const plan = useRef<{ city: City; made: readonly unknown[] } | null>(null);
   const looked = useRef(0);
+  /** Where the pointer holds the lamp: 0 to 1 of the part that can be seen. */
+  const held = useRef<number | null>(null);
+  const pulled = useRef(0);
+  /** A handle or a line is being dragged. */
+  const dragging = useRef(false);
   const [zoom, setZoom] = useState(1);
   const sketch = useMemo(() => (song ? sketchOf(song.analysis) : heard ? unpackSketch(sampleTown) : dark), [song, heard]);
 
@@ -84,17 +89,66 @@ export function Timeline({ zoomer }: { zoomer: React.Ref<Zoom> }) {
     return onFrame(() => {
       const at = Math.round(player.time * 20) / 20;
       const input = seek.current;
-      if (input && at !== last) {
+      const moved = at !== last;
+      if (input && moved) {
         input.value = String(at);
         input.setAttribute("aria-valuetext", fineClock(at));
       }
       last = at;
       const area = scroller.current;
-      if (!area || !player.playing || performance.now() - looked.current < 2500 || area.scrollWidth <= area.clientWidth + 1) return;
+      if (!area || dragging.current || area.scrollWidth <= area.clientWidth + 1) return;
+      if (held.current !== null) {
+        pull(area, held.current);
+        return;
+      }
+      // The street follows the lamp, but not while somebody looks around in it.
+      const looking = performance.now() - looked.current;
+      if (player.playing ? looking < 2500 : !moved || looking < 400) return;
       const x = (player.time / seconds) * area.scrollWidth;
       if (x < area.scrollLeft || x > area.scrollLeft + area.clientWidth * 0.92) area.scrollLeft = x - area.clientWidth * 0.12;
     });
+
+    /** A lamp that is held at the edge pulls the street along, the faster the further out. */
+    function pull(area: HTMLElement, place: number): void {
+      const edge = 0.08;
+      const out = place > 1 - edge ? place - 1 + edge : place < edge ? place - edge : 0;
+      const before = area.scrollLeft;
+      if (!out || (out < 0 ? before <= 0 : before >= area.scrollWidth - area.clientWidth - 1)) return;
+      repaint();
+      const now = performance.now();
+      if (now < pulled.current) return;
+      area.scrollLeft += Math.max(-2.5, Math.min(2.5, out / edge)) * Math.min(50, now - pulled.current) * 0.0006 * area.clientWidth;
+      // Less than a pixel is not lost: it waits for the next picture.
+      if (area.scrollLeft === before) return;
+      pulled.current = now;
+      player.seek(Math.max(0, Math.min(seconds, ((area.scrollLeft + place * area.clientWidth) / area.scrollWidth) * seconds)));
+    }
   }, [seconds]);
+
+  const hold = (event: PointerEvent<HTMLInputElement>) => {
+    if (event.button !== 0) return;
+    const { pointerId } = event;
+    const follow = (now: { pointerId: number; clientX: number }) => {
+      const box = scroller.current?.getBoundingClientRect();
+      if (now.pointerId !== pointerId || !box) return;
+      held.current = (now.clientX - box.left) / box.width;
+      repaint();
+    };
+    const drop = (now: globalThis.PointerEvent) => {
+      if (now.pointerId !== pointerId) return;
+      held.current = null;
+      looked.current = performance.now();
+      window.removeEventListener("pointermove", follow);
+      window.removeEventListener("pointerup", drop);
+      window.removeEventListener("pointercancel", drop);
+    };
+    // A click near the edge is only a click.
+    pulled.current = performance.now() + 300;
+    follow(event);
+    window.addEventListener("pointermove", follow);
+    window.addEventListener("pointerup", drop);
+    window.addEventListener("pointercancel", drop);
+  };
 
   /** Zooms, and keeps the moment under `anchor` (0 to 1 of the visible part) where it is. */
   const goTo = useRef<number | null>(null);
@@ -104,7 +158,7 @@ export function Timeline({ zoomer }: { zoomer: React.Ref<Zoom> }) {
     const most = Math.max(1, (seconds * 140) / area.clientWidth);
     const next = Math.max(1, Math.min(most, zoom * factor));
     const lamp = ((player.time / seconds) * area.scrollWidth - area.scrollLeft) / area.clientWidth;
-    const at = anchor ?? (lamp > 0 && lamp < 1 ? lamp : 0.5);
+    const at = anchor ?? (lamp >= 0 && lamp <= 1 ? lamp : 0.5);
     goTo.current = ((area.scrollLeft + at * area.clientWidth) / area.scrollWidth) * area.clientWidth * next - at * area.clientWidth;
     looked.current = performance.now();
     setZoom(next);
@@ -155,6 +209,7 @@ export function Timeline({ zoomer }: { zoomer: React.Ref<Zoom> }) {
     const { pointerId, clientX } = event;
     const width = scroller.current?.scrollWidth ?? 1;
     let moved = false;
+    dragging.current = true;
     area.setPointerCapture(pointerId);
     const move = (now: globalThis.PointerEvent) => {
       if (now.pointerId !== pointerId || (!moved && Math.abs(now.clientX - clientX) < 3)) return;
@@ -166,7 +221,10 @@ export function Timeline({ zoomer }: { zoomer: React.Ref<Zoom> }) {
       area.removeEventListener("pointermove", move);
       area.removeEventListener("pointerup", drop);
       area.removeEventListener("pointercancel", drop);
-      done(moved);
+      dragging.current = false;
+      // A finger that goes up or down scrolls the page, and nothing has been moved.
+      if (now.type === "pointercancel") settle(false);
+      else done(moved);
     };
     area.addEventListener("pointermove", move);
     area.addEventListener("pointerup", drop);
@@ -248,6 +306,7 @@ export function Timeline({ zoomer }: { zoomer: React.Ref<Zoom> }) {
           step={0.05}
           defaultValue={0}
           disabled={!heard}
+          onPointerDown={hold}
           aria-label={t("Place in the song")}
           aria-valuetext={clock(0)}
           onChange={(event) => player.seek(Number(event.currentTarget.value))}

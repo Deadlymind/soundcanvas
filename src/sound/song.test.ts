@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { sketchOf, unpackLine, unpackSketch } from "../show/city";
+import { packLine, packSketch, sketchOf, unpackLine, unpackSketch } from "../show/city";
 import { sampleNotes } from "../show/notes";
 import { sampleSwing, sampleTown } from "../show/sample-town";
 import { sampleLines } from "../show/sample-words";
@@ -41,19 +41,22 @@ describe("the sample song", () => {
   it("still looks like the town that comes with the page", () => {
     const now = sketchOf(analysis);
     const kept = unpackSketch(sampleTown);
+    const outlined = Array.from({ length: Math.ceil(analysis.swing.length / 2) }, (_, i) => Math.max(analysis.swing[i * 2], analysis.swing[i * 2 + 1] ?? 0));
+    // Whoever changes the score finds the new texts in the message of this test.
+    const remedy = () => `sample-town.ts needs sampleTown = "${packSketch(now)}" and sampleSwing = "${packLine(outlined)}"`;
     expect(kept.seconds).toBe(now.seconds);
     expect(kept.loud.length).toBe(now.loud.length);
     let far = 0;
     for (const [i, loud] of now.loud.entries()) far = Math.max(far, Math.abs(loud - kept.loud[i]));
-    expect(far).toBeLessThan(0.07);
+    expect(far, far < 0.07 ? undefined : remedy()).toBeLessThan(0.07);
     let other = 0;
     for (const [i, lit] of now.lit.entries()) if (lit !== kept.lit[i]) other += 1;
     expect(other / now.lit.length).toBeLessThan(0.01);
     const outline = unpackLine(sampleSwing);
-    expect(outline.length).toBe(Math.ceil(analysis.swing.length / 2));
+    expect(outline.length).toBe(outlined.length);
     let off = 0;
-    for (const [i, value] of outline.entries()) off = Math.max(off, Math.abs(value - Math.max(analysis.swing[i * 2], analysis.swing[i * 2 + 1] ?? 0)));
-    expect(off).toBeLessThan(0.03);
+    for (const [i, value] of outline.entries()) off = Math.max(off, Math.abs(value - outlined[i]));
+    expect(off, off < 0.03 ? undefined : remedy()).toBeLessThan(0.03);
   });
 
   it("is close to the notes that stand in for it at first", () => {

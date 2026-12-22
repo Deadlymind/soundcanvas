@@ -6,8 +6,6 @@ import { strengths } from "./fft";
 /** Decoded sound. The channels may be the live memory of an AudioBuffer. */
 export type Sound = { rate: number; length: number; left: Float32Array; right?: Float32Array };
 
-export const lengthOf = (sound: Sound): number => sound.length / sound.rate;
-
 /** Readings per second. */
 const pace = 60;
 const slice = 2048;

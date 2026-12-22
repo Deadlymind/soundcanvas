@@ -10,7 +10,7 @@
     "bar bar bar" auto
     "shows hall panel" minmax(0, 1fr) / 128px minmax(0, 1fr) 388px;
   height: calc(100svh - var(--top));
-  min-height: 640px;
+  min-height: 520px;
   background: var(--deep);
   color: #ffffff;
   font-size: 16px;
@@ -23,6 +23,11 @@
 .shows :focus-visible,
 .hall :focus-visible {
   outline-color: var(--lemon);
+}
+
+/* The header ends where the desk ends. */
+.top:has(+ main .studio) {
+  padding-inline: 16px 4px;
 }
 
 .bar {
@@ -312,7 +317,7 @@
   height: calc(var(--street) - 20px);
   background: var(--coral);
   cursor: ew-resize;
-  touch-action: none;
+  touch-action: pan-y;
 }
 .time-grip::before {
   content: "";
@@ -353,7 +358,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   box-shadow: inset 2px 0 0 var(--lemon);
-  touch-action: none;
+  touch-action: pan-y;
 }
 /* A narrow piece only shows where a line lies. */
 .time-line {
@@ -1197,10 +1202,14 @@
       "hall" auto
       "shows" auto
       "panel" minmax(0, 1fr) / minmax(0, 1fr);
+    min-height: 640px;
   }
   .studio[data-tapping] .shows,
   .studio:not(:has(#tab-show[aria-selected="true"])) .shows {
     display: none;
+  }
+  .top:has(+ main .studio) {
+    padding-inline: 12px 0;
   }
   .bar {
     padding: 6px 12px;
