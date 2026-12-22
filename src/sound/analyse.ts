@@ -70,7 +70,7 @@ export function analyse(thinned: Sound, report?: (part: number) => void): Analys
       levels[i * tones + tone] = 20 * Math.log10(Math.max(peak, 1e-6)) + lifts[tone];
       now[tone] = Math.log1p(peak * 400);
       // The low end carries the beat in most music, so it counts more.
-      if (i && now[tone] > before[tone]) change += (now[tone] - before[tone]) * (tone < tones / 4 ? 2.5 : 1);
+      if (now[tone] > before[tone]) change += (now[tone] - before[tone]) * (tone < tones / 4 ? 2.5 : 1);
     }
     flux[i] = change;
     loud[i] = 10 * Math.log10(power + 1e-10);

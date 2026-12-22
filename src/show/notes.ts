@@ -49,7 +49,8 @@ class Notes extends Ear {
 }
 
 function analysisOf({ seconds, loud, lit: windows }: Sketch): Analysis {
-  const beats = Float32Array.from({ length: Math.round(seconds / beat) }, (_, i) => i * beat);
+  // The last beat falls into the silence after the song.
+  const beats = Float32Array.from({ length: Math.round(seconds / beat) - 1 }, (_, i) => i * beat);
   const count = seconds * pace + 1;
   const fine = Float32Array.from({ length: count }, (_, i) => between(loud, cellPace, i / pace));
   // Every letter stands for two readings.

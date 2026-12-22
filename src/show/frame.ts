@@ -20,6 +20,8 @@ export type Frame = {
   /** Where the show has its middle. */
   cx: number;
   cy: number;
+  /** How much width there is around the middle. All of the picture, unless the middle was moved aside. */
+  room: number;
   /** The moment, in seconds of the song. */
   t: number;
   look: Look;

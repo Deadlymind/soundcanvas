@@ -34,7 +34,8 @@ describe("the sample song", () => {
 
   it("has a beat that the analysis finds where the score puts it", () => {
     expect(analysis.beats.tempo).toBeCloseTo(120, 0);
-    for (const time of analysis.beats.times) expect(Math.abs(time * 2 - Math.round(time * 2)) / 2).toBeLessThan(0.05);
+    expect(analysis.beats.times[0]).toBe(0);
+    for (const time of analysis.beats.times) expect(Math.abs(time * 2 - Math.round(time * 2)) / 2).toBeLessThan(0.02);
   });
 
   it("still looks like the town that comes with the page", () => {

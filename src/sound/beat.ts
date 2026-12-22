@@ -83,11 +83,9 @@ export function follow(onsets: Float32Array, pace: number, tempo: number): numbe
     for (let d = -reach; d <= reach; d += 1) sum += (onsets[i + d] ?? 0) * Math.exp(-0.5 * (d / width) ** 2);
     soft[i] = sum;
   }
-  let loudest = 0;
-  for (let i = 0; i < count; i += 1) if (soft[i] > loudest) loudest = soft[i];
-  let begun = false;
   for (let i = 0; i < count; i += 1) {
-    let best = Number.NEGATIVE_INFINITY;
+    // A beat that gains nothing from the ones before it is the first of its row.
+    let best = 0;
     let place = -1;
     for (let back = near; back <= far && i - back >= 0; back += 1) {
       const value = score[i - back] + cost[back - near];
@@ -96,12 +94,8 @@ export function follow(onsets: Float32Array, pace: number, tempo: number): numbe
         place = i - back;
       }
     }
-    score[i] = soft[i] + (place < 0 ? 0 : best);
-    // Silence before the first onset has no beats.
-    if (begun || soft[i] >= loudest * 0.01) {
-      begun = true;
-      from[i] = place;
-    }
+    score[i] = soft[i] + best;
+    from[i] = place;
   }
   // Start at the last good place and walk back.
   let end = -1;
@@ -115,6 +109,30 @@ export function follow(onsets: Float32Array, pace: number, tempo: number): numbe
   const beats: number[] = [];
   for (let i = end; i >= 0; i = from[i]) beats.push(i);
   return beats.reverse();
+}
+
+/** An edge is heard this many seconds before the middle of the piece of sound that is looked at. */
+const early = 0.01;
+
+const share = (list: number[], part: number): number => [...list].sort((a, b) => a - b)[Math.floor((list.length - 1) * part)];
+
+/**
+ * A clap or a hat pulls single beats a few hundredths of a second off. Players
+ * keep time better than that, so every beat goes where the eight around it
+ * expect it. That still follows a band that gets faster.
+ */
+export function steadied(times: readonly number[]): number[] {
+  const reach = 4;
+  return times.map((time, i) => {
+    const from = Math.max(0, Math.min(i - reach, times.length - 1 - 2 * reach));
+    const around = times.slice(from, from + 2 * reach + 1);
+    const gaps = around.flatMap((early, a) => around.slice(a + 3).map((late, b) => (late - early) / (b + 3)));
+    if (!gaps.length) return time;
+    const gap = share(gaps, 0.5);
+    // Of several sounds on one beat the first one is the beat.
+    const place = share(around.map((other, j) => other - gap * (from + j - i)), 0.3);
+    return Math.abs(place - time) < 0.06 ? place : time;
+  });
 }
 
 /** `flux` is how much louder things got at each of `pace` readings a second, `bass` how loud the bass is there. */
@@ -134,6 +152,11 @@ export function beatsOf(flux: Float32Array, bass: Float32Array, pace: number): B
     // An onset beside the beat moves it only when it is a clear one.
     return { place: onsets[top] > 0.5 ? top : place, edge: onsets[top], low };
   });
+  // Nobody taps before the first sound, or after the last one.
+  const faint = share(hits.map(({ edge }) => edge), 0.5) * 0.05;
+  while (hits.length && hits[0].edge <= faint) hits.shift();
+  while (hits.length && hits[hits.length - 1].edge <= faint) hits.pop();
+  if (hits.length < 4) return none;
   // Full bass is what this track calls full bass. An edge counts against the edges around it,
   // so a dense chorus hits as hard as a sparse verse.
   const full = [...hits].sort((x, y) => x.low - y.low)[Math.floor(hits.length * 0.9)].low || 1;
@@ -143,7 +166,7 @@ export function beatsOf(flux: Float32Array, bass: Float32Array, pace: number): B
   });
   return {
     tempo: steadyTempo(hits.map(({ place }) => place), pace) || tempo,
-    times: Float32Array.from(hits, ({ place }) => place / pace),
+    times: Float32Array.from(steadied(hits.map(({ place }) => place / pace)), (time) => Math.max(0, time + early)),
     force: Float32Array.from(force),
   };
 }

@@ -2,7 +2,7 @@
 import { Share2, X } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { plural, t } from "@/i18n";
-import { readableSize, SendMenu, save } from "@/kit";
+import { readableSize, SendMenu, save, toast } from "@/kit";
 import { player } from "@/sound/player";
 import { fadeAt } from "@/show/show";
 import { clock, fineClock } from "@/ui/time";
@@ -10,7 +10,7 @@ import { useLocale } from "@/use-locale";
 import { bitrateFor, type Format, formatsFor, sizeOf } from "@/video/formats";
 import { type Desk, useDesk } from "./desk";
 import { clearWork, freshen, markSeen, startWork, stopWork, useWork, type Work } from "./export-job";
-import { nameFor, savePicture, saveSound, saveWords } from "./extras";
+import { nameFor, pictureFile, soundFile, type Takeaway, wordsFile } from "./extras";
 import { Choice } from "./fields";
 import { exportKey } from "./project";
 
@@ -73,7 +73,7 @@ export function ExportDialog({ open, close }: { open: boolean; close: () => void
 
 function Choose({ failed }: { failed: boolean }) {
   const desk = useDesk();
-  const { project, clip, song, lines } = desk;
+  const { project, clip, song } = desk;
   const [wish, setWish] = useState(wishBefore);
   const [formats, setFormats] = useState<readonly Format[] | null>(null);
   const { width, height } = sizeOf(project.shape, wish.lines);
@@ -101,13 +101,12 @@ function Choose({ failed }: { failed: boolean }) {
   const format = formats?.find((one) => one.id === wish.format) ?? formats?.[0];
   const seconds = clip.end - clip.start;
   const most = ((bitrateFor(size) + 192_000) * seconds) / 8;
-  const timed = lines.some((line) => line.at !== null);
 
   return (
     <>
       {failed ? (
         <p className="problem" role="alert">
-          {t("The video could not be made. Try a smaller size, or close other tabs to free some memory.")}
+          {t("The video could not be made.")} {t("Try a smaller size, or close other tabs to free some memory.")}
         </p>
       ) : null}
       {formats && !formats.length ? (
@@ -154,28 +153,56 @@ function Choose({ failed }: { failed: boolean }) {
       <button type="button" className="button export-go" disabled={!song || !format} onClick={() => format && void make(desk, format, size)}>
         {song ? t("Export video") : t("The song is not ready yet")}
       </button>
-      <section className="export-more" aria-label={t("Save something else")}>
-        <h3 translate="no">{t("Save something else")}</h3>
-        <div className="textbuttons">
-          <button type="button" className="textbutton" onClick={() => void savePicture(desk, wish.lines)} disabled={!song}>
-            {t("This picture as PNG")}
-          </button>
-          <button type="button" className="textbutton" onClick={() => saveSound(desk)} disabled={!song}>
-            {t("The sound as WAV")}
-          </button>
-          {timed ? (
-            <>
-              <button type="button" className="textbutton" onClick={() => saveWords(desk, "lrc")}>
-                {t("The words as .lrc")}
-              </button>
-              <button type="button" className="textbutton" onClick={() => saveWords(desk, "srt")}>
-                {t("The words as .srt")}
-              </button>
-            </>
-          ) : null}
-        </div>
-      </section>
+      <Others lines={wish.lines} />
     </>
+  );
+}
+
+/** The other files. */
+function Others({ lines }: { lines: number }) {
+  const desk = useDesk();
+  const [last, setLast] = useState<Takeaway | null>(null);
+  const keep = async (wanted: Takeaway | Promise<Takeaway>) => {
+    const it = await wanted;
+    if (!("problem" in it)) save(it.blob, it.name, { quiet: true });
+    setLast(it);
+  };
+  return (
+    <section className="export-more" aria-label={t("Save something else")}>
+      <h3 translate="no">{t("Save something else")}</h3>
+      <div className="textbuttons">
+        <button type="button" className="textbutton" onClick={() => void keep(pictureFile(desk, lines))} disabled={!desk.song}>
+          {t("This picture as PNG")}
+        </button>
+        <button type="button" className="textbutton" onClick={() => void keep(soundFile(desk))} disabled={!desk.song}>
+          {t("The sound as WAV")}
+        </button>
+        {desk.lines.some((line) => line.at !== null) ? (
+          <>
+            <button type="button" className="textbutton" onClick={() => void keep(wordsFile(desk, "lrc"))}>
+              {t("The words as .lrc")}
+            </button>
+            <button type="button" className="textbutton" onClick={() => void keep(wordsFile(desk, "srt"))}>
+              {t("The words as .srt")}
+            </button>
+          </>
+        ) : null}
+      </div>
+      <Kept last={last} />
+    </section>
+  );
+}
+
+/** How the last saving went. The messages of the page stand behind this window, where nobody would see them. */
+function Kept({ last }: { last: Takeaway | null }) {
+  return last && "problem" in last ? (
+    <p className="problem" role="alert" translate="no">
+      {last.problem} {last.advice}
+    </p>
+  ) : (
+    <p className="export-kept" role="status" translate="no">
+      {last ? t("Saved {name}, {size}", { name: last.name, size: readableSize(last.blob.size) }) : null}
+    </p>
   );
 }
 
@@ -184,11 +211,14 @@ async function make(desk: Desk, format: Format, size: { width: number; height: n
   if (!song) return;
   // Packing pictures needs the whole device, and the song would stutter.
   player.pause();
-  const file = await startWork(
+  const end = await startWork(
     { draw: (c, time) => paint(c, size.width, size.height, time), level: (time) => fadeAt(time, clip), sound: song.sound, clip, size, format, title },
     nameFor(desk, format.ending),
   );
-  if (file) save(file, file.name);
+  // The window says itself how it went. Without it, a message does.
+  const open = document.querySelector<HTMLDialogElement>("dialog.export")?.open;
+  if (end instanceof File) save(end, end.name, { quiet: open });
+  else if (end === "failed" && !open) toast.error(t("The video could not be made."), { description: t("Try a smaller size, or close other tabs to free some memory.") });
 }
 
 function Working({ work }: { work: Extract<Work, { state: "working" }> }) {
@@ -213,9 +243,8 @@ function Working({ work }: { work: Extract<Work, { state: "working" }> }) {
   );
 }
 
-function Done({ work: { file, address, seconds } }: { work: Extract<Work, { state: "done" }> }) {
-  const { project } = useDesk();
-  const { width, height } = sizeOf(project.shape, 720);
+function Done({ work: { file, address, seconds, width, height } }: { work: Extract<Work, { state: "done" }> }) {
+  const [again, setAgain] = useState(false);
   const canShare = typeof navigator.canShare === "function" && navigator.canShare({ files: [file] });
   return (
     <>
@@ -226,11 +255,18 @@ function Done({ work: { file, address, seconds } }: { work: Extract<Work, { stat
           {file.name}
         </strong>
         <span className="export-facts" translate="no">
-          {t("{size}, made in {time}", { size: readableSize(file.size), time: seconds < 60 ? `${Math.max(1, Math.round(seconds))} s` : clock(seconds) })}
+          {t("Saved. {size}, made in {time}", { size: readableSize(file.size), time: seconds < 60 ? `${Math.max(1, Math.round(seconds))} s` : clock(seconds) })}
         </span>
       </p>
       <div className="buttons">
-        <button type="button" className="button" onClick={() => save(file, file.name)}>
+        <button
+          type="button"
+          className="button"
+          onClick={() => {
+            save(file, file.name, { quiet: true });
+            setAgain(true);
+          }}
+        >
           {t("Save again")}
         </button>
         {canShare ? (
@@ -244,6 +280,7 @@ function Done({ work: { file, address, seconds } }: { work: Extract<Work, { stat
           {t("Make another one")}
         </button>
       </div>
+      <Kept last={again ? { blob: file, name: file.name } : null} />
     </>
   );
 }

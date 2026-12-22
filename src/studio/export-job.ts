@@ -7,7 +7,7 @@ import type { Job } from "@/video/film";
 export type Work =
   | { state: "idle" }
   | { state: "working"; name: string; part: number; /** Seconds left, once that can be told. */ left: number | null }
-  | { state: "done"; file: File; address: string; seconds: number }
+  | { state: "done"; file: File; address: string; seconds: number; width: number; height: number }
   | { state: "failed"; name: string };
 
 const idle: Work = { state: "idle" };
@@ -40,8 +40,8 @@ async function stayAwake(): Promise<() => void> {
   }
 }
 
-/** Makes the video. Returns the file, or nothing when it was stopped or went wrong. */
-export async function startWork(job: Omit<Job, "signal" | "report">, name: string): Promise<File | undefined> {
+/** Makes the video. Returns the file, or how it ended without one. */
+export async function startWork(job: Omit<Job, "signal" | "report">, name: string): Promise<File | "stopped" | "failed"> {
   control?.abort();
   const mine = new AbortController();
   control = mine;
@@ -60,13 +60,14 @@ export async function startWork(job: Omit<Job, "signal" | "report">, name: strin
   try {
     const all = { ...job, signal: mine.signal, report };
     const blob = job.format.id === "live" ? await (await import("@/video/live")).recordLive(all) : await (await import("@/video/film")).makeFilm(all);
-    if (mine.signal.aborted) return undefined;
+    if (mine.signal.aborted) return "stopped";
     const file = new File([blob], name, { type: blob.type });
-    publish({ state: "done", file, address: URL.createObjectURL(file), seconds: (performance.now() - begun) / 1000 });
+    publish({ state: "done", file, address: URL.createObjectURL(file), seconds: (performance.now() - begun) / 1000, width: job.size.width, height: job.size.height });
     return file;
   } catch {
-    if (!mine.signal.aborted) publish({ state: "failed", name });
-    return undefined;
+    if (mine.signal.aborted) return "stopped";
+    publish({ state: "failed", name });
+    return "failed";
   } finally {
     // Another video may have been started in the meantime. It still needs the warning.
     if (control === mine) window.removeEventListener("beforeunload", warn);

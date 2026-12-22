@@ -13,7 +13,7 @@ import { usePlayer } from "@/ui/use-player";
 import { useLocale } from "@/use-locale";
 import { shapes } from "@/video/formats";
 import { useDesk } from "./desk";
-import { savePicture } from "./extras";
+import { pictureFile, take } from "./extras";
 
 /** Plays, or stops. While words are being timed, the tapping decides that. */
 export const playOrPause = (): void => player.toggle();
@@ -157,7 +157,7 @@ export function Transport({ frame, children }: { frame: RefObject<HTMLDivElement
       </div>
       <span className="transport-gap" />
       {children}
-      <button type="button" className="knob transport-save" onClick={() => void savePicture(desk)} aria-label={t("Save this picture")} disabled={!song}>
+      <button type="button" className="knob transport-save" onClick={() => void take(pictureFile(desk))} aria-label={t("Save this picture")} disabled={!song}>
         <Camera aria-hidden="true" size={20} />
       </button>
       {full ? (

@@ -28,17 +28,21 @@ function bursts({ times, force }: Beats, t: number, loudness: (time: number) => 
   return list;
 }
 
-export function fireworks({ c, w, h, base, cx, t, look, levels, beats, analysis, main, second, light, ground, over }: Frame): void {
+export function fireworks({ c, w, h, base, cx, room, t, look, levels, beats, analysis, main, second, light, ground, over, quiet }: Frame): void {
   const loudness = (time: number) => (analysis ? between(analysis.loud, pace, time) : 0.6);
   const now = levels(48);
   const gain = look.gain / 100;
   const roofs = h - base * 0.05;
+  // Where words stand above the middle, the rockets burst below them.
+  const words = Math.max(0, ...quiet.filter(({ x, wide }) => x * w < cx && (x + wide) * w > cx).map(({ y, tall }) => (y + tall) * h));
+  const high = words ? words + base * 0.2 : h * 0.16;
+  const low = words ? Math.max(high, h * 0.54) : h * 0.46;
   c.lineCap = "round";
   for (const { at, force, key } of bursts(beats, t, loudness)) {
     const since = t - at;
     const side = key % 2 ? 1 : -1;
-    const x = cx + side * (0.06 + 0.34 * hash(key, 1)) * Math.min(w * 0.94, base * 1.75);
-    const y = h * (0.16 + 0.3 * hash(key, 2));
+    const x = cx + side * (0.06 + 0.34 * hash(key, 1)) * Math.min(room * 0.94, base * 1.75);
+    const y = high + (low - high) * hash(key, 2);
     const from = cx + (x - cx) * 0.55;
     const colour = [main, second, light][Math.floor(hash(key, 4) * 3)];
     if (since < 0) {

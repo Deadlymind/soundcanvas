@@ -2,10 +2,10 @@ import { mix } from "../colour";
 import type { Frame } from "../frame";
 
 /** A skyline on the water. Bass stands in the middle, treble at both ends, and the lamps on top come down slowly. */
-export function columns({ c, w, base, cx, cy, h, t, look, levels, main, second, light, ground }: Frame): void {
+export function columns({ c, base, cx, cy, h, room, t, look, levels, main, second, light, ground }: Frame): void {
   const half = Math.max(8, Math.round(look.detail / 2));
   const count = half * 2;
-  const wide = Math.min(w * 0.9, base * 1.86);
+  const wide = Math.min(room * 0.9, base * 1.86);
   const step = wide / count;
   const bar = Math.max(1, step * 0.64);
   const shore = Math.min(h * 0.82, cy + base * 0.2);

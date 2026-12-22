@@ -6,7 +6,8 @@ export function mirage({ c, w, h, base, cx, cy, t, look, levels, main, second, l
   const lines = 42;
   const steps = Math.round(look.detail * 0.75);
   const points = new Float32Array(steps * 2);
-  const wide = Math.max(w * 0.96, base * 1.1);
+  // From one side of the picture to the other, wherever its middle is.
+  const wide = Math.max(Math.max(cx, w - cx) * 1.92, base * 1.1);
   const tall = Math.min(h * 0.62, base * 0.86);
   c.lineWidth = base * 0.0029;
   c.lineCap = "round";

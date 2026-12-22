@@ -2,9 +2,9 @@ import { clear, mix } from "../colour";
 import type { Canvas, Frame } from "../frame";
 
 /** An oscilloscope: the wave of both channels as it is, standing still on every steady tone. */
-export function scope({ c, w, h, base, cx, cy, look, wave, stereo, main, second, light, ground, over }: Frame): void {
-  const wide = Math.min(w * 0.9, base * 1.9);
-  const tall = Math.min(h * 0.66, base * 0.72);
+export function scope({ c, h, base, cx, cy, room, look, wave, stereo, main, second, light, ground, over }: Frame): void {
+  const wide = Math.min(room * 0.9, base * 1.9);
+  const tall = Math.min(h * 0.66, base * 0.72, wide * 0.8);
   const left = cx - wide / 2;
   const top = cy - tall / 2;
   // The measuring grid of the screen.

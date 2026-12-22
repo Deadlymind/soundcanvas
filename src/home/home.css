@@ -36,6 +36,21 @@
   width: 100%;
   height: 100%;
 }
+/* Behind the words the show is dimmed, so that they can be read whatever happens there. */
+.stage-shade {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to right, rgb(11 18 56 / 0.8), rgb(11 18 56 / 0.66) 36%, rgb(11 18 56 / 0) 64%);
+  opacity: 0;
+  transition: opacity 0.25s;
+  pointer-events: none;
+}
+[dir="rtl"] .stage-shade {
+  transform: scaleX(-1);
+}
+.stage[data-on] .stage-shade {
+  opacity: 1;
+}
 .stage-town {
   position: absolute;
   z-index: 2;
@@ -231,7 +246,7 @@
   .stage {
     --rail: 132px;
     --town: clamp(110px, 16svh, 170px);
-    --moon: clamp(124px, 22vw, 184px);
+    --moon: clamp(128px, 38vw, 184px);
     min-height: clamp(596px, 100svh, 916px);
   }
   .stage-words {
@@ -240,21 +255,35 @@
     padding: calc(var(--top) + 24px) 0 calc(var(--rail) + var(--town) + var(--moon) * 0.66 + 14px);
   }
   .headline {
-    font-size: calc(clamp(36px, 10.6vw, 68px) * var(--fit, 1));
+    font-size: calc(clamp(30px, 9.6vw, 68px) * var(--fit, 1));
   }
   .stage-more {
     gap: 18px;
     margin-top: 16px;
     transition: opacity 0.2s;
   }
-  /* On a small screen the show needs the room. The words come back with the pause. */
+  /* On a small screen the show needs the room. The words come back with the pause, and the show is dimmed for them. */
   .stage[data-playing] .stage-more {
     opacity: 0;
     visibility: hidden;
   }
+  .stage-shade {
+    bottom: calc(var(--rail) + var(--town) * 0.6);
+    background: linear-gradient(rgb(11 18 56 / 0.72) 18%, rgb(11 18 56 / 0) 40%);
+  }
+  .stage-shade::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(rgb(11 18 56 / 0.88) 62%, rgb(11 18 56 / 0));
+    transition: opacity 0.25s;
+  }
+  .stage[data-playing] .stage-shade::after {
+    opacity: 0;
+  }
   .stage-moon {
     top: calc(100% - var(--rail) - var(--town) - var(--size) * 0.66);
-    font-size: clamp(15px, 2.3vw, 19px);
+    font-size: clamp(16px, 4.3vw, 19px);
     padding-bottom: 12px;
   }
   .stage[data-on] .stage-moon {
@@ -398,6 +427,7 @@
 }
 .sing-lines {
   margin-top: 30px;
+  text-wrap: balance;
   list-style: none;
 }
 .sing-lines button {

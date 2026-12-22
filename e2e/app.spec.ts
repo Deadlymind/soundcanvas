@@ -264,6 +264,11 @@ test.describe("the first page", () => {
     await expect(page.locator(".stage-name")).toHaveText("Fireworks");
     await page.waitForTimeout(700);
     await shoot(page, "home-phone-fireworks");
+    // With the pause the words come back, in front of a dimmed show.
+    await button(page, "Pause").first().tap();
+    await expect(button(page, "Choose your song")).toBeVisible();
+    await page.waitForTimeout(500);
+    await shoot(page, "home-phone-paused");
     expect(await overflow(page)).toEqual([]);
     expect(problems).toEqual([]);
     await context.close();
@@ -538,6 +543,38 @@ test.describe("the editor", () => {
     });
   }
 
+  test("goes on with the video when its window is closed", async ({ page }) => {
+    test.setTimeout(180_000);
+    await openEditor(page, "/editor/?shape=square");
+    await tab(page, "Clip").click();
+    await button(page, "Best 30 seconds").click();
+    await button(page, "Export video").click();
+    const sheet = page.getByRole("dialog");
+    await pick(sheet, "720p");
+    // Stopping leads back to the settings.
+    await button(sheet, "Export video").click();
+    await button(sheet, "Stop").click();
+    await expect(sheet.getByRole("heading", { name: "Export video" })).toBeVisible();
+    const { name } = await saved(
+      page,
+      async () => {
+        await button(sheet, "Export video").click();
+        await expect(button(sheet, "Stop")).toBeVisible();
+        await page.keyboard.press("Escape");
+        await expect(sheet).toHaveCount(0);
+        await expect(button(page, /^Making the video, \d+%$/)).toBeVisible();
+        await shoot(page, "editor-making");
+      },
+      150_000,
+    );
+    await expect(page.getByRole("status").filter({ hasText: `Saved ${name}` })).toBeVisible();
+    // The result waits in the window.
+    await button(page, "Export video").click();
+    await expect(page.getByRole("dialog", { name: "Your video is ready" })).toBeVisible();
+    await button(page.getByRole("dialog"), "Make another one").click();
+    await expect(page.getByRole("dialog", { name: "Export video" })).toBeVisible();
+  });
+
   test("saves the picture, the sound and the words on their own", async ({ page }) => {
     await openEditor(page);
     await tab(page, "Clip").click();
@@ -549,11 +586,13 @@ test.describe("the editor", () => {
     const sheet = page.getByRole("dialog", { name: "Export video" });
     const picture = await saved(page, () => button(sheet, "This picture as PNG").click());
     expect([picture.bytes.readUInt32BE(16), picture.bytes.readUInt32BE(20)]).toEqual([1920, 1080]);
+    await expect(sheet.getByRole("status")).toContainText("Saved After midnight.png");
     const sound = await saved(page, () => button(sheet, "The sound as WAV").click());
     expect(sound.bytes.toString("latin1", 0, 4)).toBe("RIFF");
     expect(sound.bytes.length).toBe(44 + 4 * 48_000 * 4);
     const words = await saved(page, () => button(sheet, "The words as .srt").click());
     expect(words.name).toBe("After midnight.srt");
+    await expect(sheet.getByRole("status")).toContainText("Saved After midnight.srt");
     expect(words.bytes.toString("utf8")).toContain("The fridge is humming in A minor");
   });
 

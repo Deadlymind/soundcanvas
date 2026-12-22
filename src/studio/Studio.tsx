@@ -13,7 +13,7 @@ import { useLocale } from "@/use-locale";
 import { DeskProvider, type PanelName, panelNames, useDesk, useDeskState } from "./desk";
 import { ExportDialog } from "./ExportDialog";
 import { useWork } from "./export-job";
-import { savePicture, saveSound } from "./extras";
+import { pictureFile, soundFile, take } from "./extras";
 import { BackdropPanel } from "./panels/BackdropPanel";
 import { BeatPanel } from "./panels/BeatPanel";
 import { ClipPanel } from "./panels/ClipPanel";
@@ -62,8 +62,8 @@ export function Studio() {
     { id: "open", title: t("Open a song"), group: t("File"), keys: "mod+o", also: "music audio mp3", run: choose },
     // The keys stay taken while words are tapped, or the browser would save the page.
     { id: "export", title: t("Export video"), group: t("File"), keys: "mod+s", also: "save mp4 webm download", run: () => (tapping ? toast.info(t("First finish the tapping"), { id: "tapping" }) : setExporting(true)) },
-    { id: "png", title: t("Save this picture"), group: t("File"), also: "png image", run: () => void savePicture(desk), when: ready },
-    { id: "wav", title: t("Save the sound as WAV"), group: t("File"), run: () => saveSound(desk), when: ready },
+    { id: "png", title: t("Save this picture"), group: t("File"), also: "png image", run: () => void take(pictureFile(desk)), when: ready },
+    { id: "wav", title: t("Save the sound as WAV"), group: t("File"), run: () => void take(soundFile(desk)), when: ready },
     { id: "picture", title: t("Choose a picture"), group: t("File"), also: "background photo cover", run: () => pickFile(pictureKinds, (file) => void desk.openPicture(file)) },
     { id: "words", title: t("Open .lrc, .srt or .vtt"), group: t("File"), also: "lyrics subtitles", run: () => pickFile(wordKinds, (file) => void desk.openWords(file)) },
     { id: "tapping", title: t("Tap along"), group: t("Words"), also: "lyrics timing sync", run: () => startTapping(desk, "line"), when: calm && desk.lines.length > 0 },

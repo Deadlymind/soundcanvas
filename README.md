@@ -33,7 +33,7 @@ Next.js with a static export, React and strict TypeScript. There is no audio, vi
 - **Every picture is a function of the song and a moment** (`src/show`). Nothing is remembered from the frame before, so the preview, a thumbnail, a jump in the song and the finished video show the same picture for the same moment.
 - **The video is not a screen recording** (`src/video`). WebCodecs packs picture after picture as fast as the device can draw them, and two small writers put them into MP4 and WebM files. A browser without WebCodecs records in real time instead.
 - **The town is a spectrogram** (`src/show/city.ts`). Every house is a stretch of time, as tall as the song is loud there. Every window is a tone, lit when it stands out: bass on the ground floor, treble under the roof.
-- **The beat** (`src/sound/beat.ts`) comes from onsets, the distance at which they repeat, and dynamic programming that finds the steadiest chain through them.
+- **The beat** (`src/sound/beat.ts`) comes from onsets, the distance at which they repeat, and dynamic programming that finds the steadiest chain through them. A clap that comes a little late does not pull its beat along: every beat is checked against the eight around it.
 - **The sample song is a score, not a file** (`src/sound/score.ts`, `song.ts`). Drums, bass, pads, plucks and a small formant voice are computed in a worker during the first seconds of a visit. Until then the pictures are drawn from its notes, which take four kilobytes.
 
 | Folder | What is in it |

@@ -95,6 +95,7 @@ export function drawShow(c: Canvas, w: number, h: number, scene: Scene, t: numbe
     base,
     cx,
     cy,
+    room: 2 * Math.min(cx, w - cx),
     t,
     look,
     ground,

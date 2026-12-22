@@ -9,13 +9,13 @@ const heaviest = 880;
  * The words are the show. Each letter listens to one tone: it gets heavier and taller with it.
  * Shows the line being sung, or the title when nobody sings.
  */
-export function letters({ c, w, h, base, cx, cy, t, levels, bass, main, second, light, ground, title, line, fonts }: Frame): void {
+export function letters({ c, h, base, cx, cy, room, t, levels, bass, main, second, light, ground, title, line, fonts }: Frame): void {
   const singing = line && t >= line.at - 0.05 && t < line.end + 0.25 ? line : undefined;
   const text = singing?.text ?? title;
   const units = singing?.units ?? unitsOf(text);
   if (!units.length) return;
   const spaced = singing?.spaced ?? true;
-  const box = { width: Math.min(w * 0.88, base * 1.85), height: h * 0.56 };
+  const box = { width: Math.min(room * 0.88, base * 1.85), height: h * 0.56 };
   // The room is measured at the heaviest weight, so nothing moves aside when a letter grows.
   const { size, rows } = fitRows(c, units, spaced, box, { weight: heaviest, family: fonts.display, most: base * 0.4, leading: 1.34 });
   const joined = isJoined(text);

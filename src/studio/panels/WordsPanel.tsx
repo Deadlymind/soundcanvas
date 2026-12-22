@@ -12,7 +12,7 @@ import { exactClock } from "@/ui/time";
 import { usePlayer } from "@/ui/use-player";
 import { useLocale } from "@/use-locale";
 import { useDesk } from "../desk";
-import { saveWords } from "../extras";
+import { take, wordsFile } from "../extras";
 import { Choice, Group, Slider, TimeField } from "../fields";
 import { cancelTapping, finish, startTapping, tapBack, tapNow } from "../tapping";
 
@@ -41,10 +41,10 @@ export function WordsPanel() {
       </Group>
       <Group title={t("Words as a file")}>
         <div className="textbuttons">
-          <button type="button" className="textbutton" onClick={() => saveWords(desk, "lrc")}>
+          <button type="button" className="textbutton" onClick={() => void take(wordsFile(desk, "lrc"))}>
             {t("Save as .lrc")}
           </button>
-          <button type="button" className="textbutton" onClick={() => saveWords(desk, "srt")}>
+          <button type="button" className="textbutton" onClick={() => void take(wordsFile(desk, "srt"))}>
             {t("Save as .srt")}
           </button>
           <OpenWords />

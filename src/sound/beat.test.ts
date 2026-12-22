@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { analyse, thin } from "./analyse";
-import { beatBefore, type Beats, paced } from "./beat";
+import { beatBefore, type Beats, paced, steadied } from "./beat";
 import { strongest } from "./strongest";
 
 const rate = 24_000;
@@ -21,14 +21,25 @@ describe("finding the beat", () => {
       const beats = heard(clicks(tempo, 24, 0.3));
       expect(beats.tempo).toBeGreaterThan(tempo * 0.985);
       expect(beats.tempo).toBeLessThan(tempo * 1.015);
-      // Every beat it finds lies on a knock.
-      for (const time of beats.times.slice(2)) {
+      // Every beat it finds lies on a knock, and none comes before the first one.
+      for (const time of beats.times) {
         const steps = ((time - 0.3) * tempo) / 60;
-        expect(Math.abs(steps - Math.round(steps)) * (60 / tempo)).toBeLessThan(0.045);
+        expect(Math.abs(steps - Math.round(steps)) * (60 / tempo)).toBeLessThan(0.012);
       }
-      expect(beats.times.length).toBeGreaterThan((24 * tempo) / 60 - 5);
+      expect(beats.times[0]).toBeGreaterThan(0.28);
+      expect(beats.times.length).toBeGreaterThan((24 * tempo) / 60 - 3);
     });
   }
+
+  it("is not pulled off by the claps between the drums", () => {
+    // Every second beat was heard 30 ms late, and one far too early.
+    const times = Array.from({ length: 24 }, (_, i) => 2 + i * 0.5 + (i % 2 ? 0.03 : 0) - (i === 13 ? 0.05 : 0));
+    for (const [i, time] of steadied(times).entries()) expect(Math.abs(time - (2 + i * 0.5)), `beat ${i}`).toBeLessThan(0.008);
+    // A band that gets faster stays itself.
+    const faster = Array.from({ length: 30 }, (_, i) => 180 * Math.log(1 + i / 300));
+    for (const [i, time] of steadied(faster).entries()) expect(Math.abs(time - faster[i])).toBeLessThan(0.012);
+    expect(steadied([1, 2])).toEqual([1, 2]);
+  });
 
   it("says so when there is no beat", () => {
     expect(heard(new Float32Array(rate * 6))).toMatchObject({ tempo: 0 });
