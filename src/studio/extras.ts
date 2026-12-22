@@ -9,14 +9,14 @@ import { sizeOf } from "@/video/formats";
 import type { Desk } from "./desk";
 
 /** A file to take home, or the reason why there is none. */
-type Takeaway = { blob: Blob; name: string } | { problem: string; advice: string };
+export type Takeaway = { blob: Blob; name: string } | { problem: string; advice: string };
 
 /** What the files are called: like the title, or like the app. */
 export const nameFor = (desk: Pick<Desk, "title">, ending: string): string => fileName(desk.title, ending, "soundcanvas");
 
 const failed = (): Takeaway => ({ problem: t("The file could not be made."), advice: t("Try a smaller size, or close other tabs to free some memory.") });
 
-/** Saves it, and says so. */
+/** Saves it, and says so in a message. */
 export async function take(wanted: Takeaway | Promise<Takeaway>): Promise<void> {
   const it = await wanted;
   if ("problem" in it) toast.error(it.problem, { description: it.advice });

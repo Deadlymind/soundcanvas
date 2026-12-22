@@ -289,7 +289,8 @@ test.describe("the first page", () => {
   });
 
   test("fits large, low and very small windows", async ({ page }) => {
-    for (const [width, height] of [[2560, 1440], [1920, 1080], [1280, 620], [844, 390], [390, 664], [360, 640]]) {
+    test.setTimeout(150_000);
+    for (const [width, height] of [[2560, 1440], [1920, 1080], [1280, 620], [1180, 820], [1024, 768], [844, 390], [768, 1024], [390, 664], [360, 640]]) {
       await page.setViewportSize({ width, height });
       await page.goto("/");
       await settle(page);
@@ -310,6 +311,8 @@ test.describe("the first page", () => {
       await expect(page.locator(".transport-play[data-tuning]")).toHaveCount(0, making);
       await settle(page);
       expect(await overflow(page), `editor at ${width}`).toEqual([]);
+      const { needs, has } = await page.locator(".transport").evaluate((row) => ({ needs: row.scrollWidth, has: row.clientWidth }));
+      expect(needs, `the row of buttons at ${width}`).toBeLessThanOrEqual(has);
       await expect(button(page, "Play")).toBeInViewport();
       await expect(button(page, "Export video")).toBeInViewport();
       await shoot(page, `editor-${width}`);
@@ -782,6 +785,7 @@ test.describe("the editor", () => {
     const picture = await saved(page, () => button(sheet, "This picture as PNG").click());
     expect([picture.bytes.readUInt32BE(16), picture.bytes.readUInt32BE(20)]).toEqual([1920, 1080]);
     await expect(sheet.getByRole("status")).toContainText("Saved After midnight.png");
+    await shoot(page, "editor-export-saved");
     const sound = await saved(page, () => button(sheet, "The sound as WAV").click());
     expect(sound.bytes.toString("latin1", 0, 4)).toBe("RIFF");
     expect(sound.bytes.length).toBe(44 + 4 * 48_000 * 4);
@@ -838,6 +842,8 @@ test.describe("the editor", () => {
     await button(page, "Export video").tap();
     const sheet = page.getByRole("dialog", { name: "Export video" });
     await pick(sheet, "720p");
+    await saved(page, () => button(sheet, "This picture as PNG").tap());
+    await expect(sheet.getByRole("status")).toContainText("Saved After midnight.png");
     await shoot(page, "editor-phone-export");
     const { bytes } = await saved(page, () => button(sheet, "Export video").tap(), 150_000);
     expect(bytes.length).toBeGreaterThan(20_000);

@@ -10,7 +10,7 @@ import { useLocale } from "@/use-locale";
 import { type Format, formatsFor, type Size, sizeOf, weightOf } from "@/video/formats";
 import { type Desk, useDesk } from "./desk";
 import { clearWork, freshen, markSeen, startWork, stopWork, useWork, type Work } from "./export-job";
-import { nameFor, pictureFile, soundFile, take, wordsFile } from "./extras";
+import { nameFor, pictureFile, soundFile, type Takeaway, wordsFile } from "./extras";
 import { Choice } from "./fields";
 import { exportKey } from "./project";
 
@@ -160,28 +160,48 @@ function Choose({ failed }: { failed: boolean }) {
 /** The other files. */
 function Others({ lines }: { lines: number }) {
   const desk = useDesk();
+  const [last, setLast] = useState<Takeaway | null>(null);
+  const keep = async (wanted: Takeaway | Promise<Takeaway>) => {
+    const it = await wanted;
+    if (!("problem" in it)) save(it.blob, it.name, { quiet: true });
+    setLast(it);
+  };
   return (
     <section className="export-more" aria-label={t("Save something else")}>
       <h3 translate="no">{t("Save something else")}</h3>
       <div className="textbuttons">
-        <button type="button" className="textbutton" onClick={() => void take(pictureFile(desk, lines))} disabled={!desk.song}>
+        <button type="button" className="textbutton" onClick={() => void keep(pictureFile(desk, lines))} disabled={!desk.song}>
           {t("This picture as PNG")}
         </button>
-        <button type="button" className="textbutton" onClick={() => void take(soundFile(desk))} disabled={!desk.song}>
+        <button type="button" className="textbutton" onClick={() => void keep(soundFile(desk))} disabled={!desk.song}>
           {t("The sound as WAV")}
         </button>
         {desk.lines.some((line) => line.at !== null) ? (
           <>
-            <button type="button" className="textbutton" onClick={() => void take(wordsFile(desk, "lrc"))}>
+            <button type="button" className="textbutton" onClick={() => void keep(wordsFile(desk, "lrc"))}>
               {t("The words as .lrc")}
             </button>
-            <button type="button" className="textbutton" onClick={() => void take(wordsFile(desk, "srt"))}>
+            <button type="button" className="textbutton" onClick={() => void keep(wordsFile(desk, "srt"))}>
               {t("The words as .srt")}
             </button>
           </>
         ) : null}
       </div>
+      <Kept last={last} />
     </section>
+  );
+}
+
+/** How the last saving went, right beside its buttons. A message at the edge would lie on top of them in a low window. */
+function Kept({ last }: { last: Takeaway | null }) {
+  return last && "problem" in last ? (
+    <p className="problem" role="alert" translate="no">
+      {last.problem} {last.advice}
+    </p>
+  ) : (
+    <p className="export-kept" role="status" translate="no">
+      {last ? t("Saved {name}, {size}", { name: last.name, size: readableSize(last.blob.size) }) : null}
+    </p>
   );
 }
 
@@ -223,7 +243,8 @@ function Working({ work }: { work: Extract<Work, { state: "working" }> }) {
 }
 
 function Done({ work: { file, address, seconds, width, height } }: { work: Extract<Work, { state: "done" }> }) {
-  const time = seconds < 60 ? `${Math.max(1, Math.round(seconds))} s` : clock(seconds);
+  const [again, setAgain] = useState(false);
+  const facts = { size: readableSize(file.size), time: seconds < 60 ? `${Math.max(1, Math.round(seconds))} s` : clock(seconds) };
   const canShare = typeof navigator.canShare === "function" && navigator.canShare({ files: [file] });
   return (
     <>
@@ -234,11 +255,18 @@ function Done({ work: { file, address, seconds, width, height } }: { work: Extra
           {file.name}
         </strong>
         <span className="export-facts" role="status" translate="no">
-          {t("Saved. {size}, made in {time}", { size: readableSize(file.size), time })}
+          {again ? t("Saved again. {size}, made in {time}", facts) : t("Saved. {size}, made in {time}", facts)}
         </span>
       </p>
       <div className="buttons">
-        <button type="button" className="button" onClick={() => save(file, file.name)}>
+        <button
+          type="button"
+          className="button"
+          onClick={() => {
+            save(file, file.name, { quiet: true });
+            setAgain(true);
+          }}
+        >
           {t("Save again")}
         </button>
         {canShare ? (

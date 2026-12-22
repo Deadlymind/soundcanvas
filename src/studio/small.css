@@ -10,6 +10,18 @@
     margin-inline-start: auto;
   }
 }
+/* A tablet on its side: between both columns the row below the stage has no room for everything. */
+@media (max-width: 1200px) and (min-width: 1021px) {
+  .transport-volume input {
+    display: none;
+  }
+}
+@media (max-width: 1100px) and (min-width: 1021px) {
+  .transport-end,
+  .transport-tuning {
+    display: none;
+  }
+}
 /* Small screens: the stage on top, the tabs at the thumb, the desk in between. */
 @media (max-width: 1020px) {
   /* Messages leave the tabs free. */

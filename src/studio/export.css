@@ -97,3 +97,11 @@
   display: block;
   color: var(--quiet);
 }
+/* Keeps its place, so that nothing jumps when it speaks. */
+.export-kept {
+  min-height: 1.45em;
+  margin-bottom: -12px;
+  font-size: 15px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
