@@ -107,5 +107,6 @@ describe("safety and fades", () => {
   it("fades in and out at the ends of the clip", () => {
     expect([1, 1.25, 1.5, 3, 4.75, 5].map((time) => fadeAt(time, clip))).toEqual([0, 0.5, 1, 1, 0.5, 0]);
     expect(fadeAt(1, { start: 1, end: 5, fadeIn: 0, fadeOut: 0 })).toBe(1);
+    expect([0.5, 5.5].map((time) => fadeAt(time, clip))).toEqual([1, 1]);
   });
 });

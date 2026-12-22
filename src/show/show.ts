@@ -137,8 +137,9 @@ export function drawShow(c: Canvas, w: number, h: number, scene: Scene, t: numbe
   c.restore();
 }
 
-/** How visible and how loud the clip is at `t`, while it fades in and out. */
+/** How visible and how loud the clip is at `t`, while it fades in and out. Outside the clip nothing fades. */
 export function fadeAt(t: number, { start, end, fadeIn, fadeOut }: { start: number; end: number; fadeIn: number; fadeOut: number }): number {
+  if (t < start - 0.001 || t > end + 0.001) return 1;
   const first = fadeIn > 0 ? clamp((t - start) / fadeIn) : 1;
   const last = fadeOut > 0 ? clamp((end - t) / fadeOut) : 1;
   return Math.min(first, last);

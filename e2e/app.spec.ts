@@ -497,6 +497,21 @@ test.describe("the editor", () => {
     await expect.poll(async () => Number(await page.getByRole("slider", { name: "Start of the clip" }).getAttribute("aria-valuenow"))).toBeLessThan(start - 3);
     await button(page, "Undo").click();
     await expect(page.getByRole("slider", { name: "Start of the clip" })).toHaveAttribute("aria-valuenow", String(start));
+    // Outside the clip one can listen for a better part, and take the clip along.
+    const place = page.getByRole("slider", { name: "Place in the song" });
+    const note = page.getByText("Outside the clip");
+    await expect(note).toBeHidden();
+    await place.fill("40");
+    await expect(note).toBeVisible();
+    await button(page, "Play").click();
+    await expect.poll(async () => Number(await place.inputValue())).toBeGreaterThan(40.2);
+    await button(page, "Pause").click();
+    await shoot(page, "editor-outside");
+    await place.fill("40");
+    await button(page, "Start here").click();
+    await expect(page.getByLabel("Start", { exact: true })).toHaveValue("0:40.00");
+    await expect(page.getByLabel("End", { exact: true })).toHaveValue("0:48.00");
+    await expect(note).toBeHidden();
   });
 
   test("looks closer at the song, and the street follows the lamp", async ({ page }) => {

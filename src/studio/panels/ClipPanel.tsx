@@ -8,7 +8,7 @@ import { useLocale } from "@/use-locale";
 import { shapeNames, shapes } from "@/video/formats";
 import { useDesk } from "../desk";
 import { Group, Slider, TimeField } from "../fields";
-import { type Clip, fitClip, shortest } from "../project";
+import { type Clip, clipAt, fitClip, shortest } from "../project";
 
 const lengths = [15, 30, 60];
 
@@ -46,10 +46,10 @@ export function ClipPanel() {
           <TimeField label={t("Length")} value={length} min={shortest} max={seconds - clip.start} onChange={(next) => change({ end: clip.start + next }, "end", "clip-length")} />
         </div>
         <div className="buttons">
-          <button type="button" className="chip" onClick={() => change({ start: player.time }, "start")} disabled={!song}>
+          <button type="button" className="chip" onClick={() => set((now) => ({ ...now, clip: clipAt(clip, "start", player.time, seconds) }))} disabled={!song}>
             {t("Start here")}
           </button>
-          <button type="button" className="chip" onClick={() => change({ end: player.time }, "end")} disabled={!song}>
+          <button type="button" className="chip" onClick={() => set((now) => ({ ...now, clip: clipAt(clip, "end", player.time, seconds) }))} disabled={!song}>
             {t("End here")}
           </button>
           <button type="button" className="chip" aria-pressed={whole} onClick={() => change({ start: 0, end: seconds })}>

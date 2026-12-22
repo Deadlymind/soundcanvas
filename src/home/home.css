@@ -471,7 +471,7 @@
   grid-template-columns: minmax(0, 6fr) minmax(0, 7fr);
   gap: clamp(32px, 5vw, 80px);
   align-items: center;
-  padding: clamp(56px, 7.5vw, 112px) max(var(--side), (100% - 1440px) / 2 + var(--side));
+  padding: clamp(56px, 7.5vw, 112px) max(var(--side), (100% - 1328px) / 2);
   background: var(--coral);
   color: var(--night);
 }
@@ -585,7 +585,7 @@
 .house {
   background: #161f52;
   color: #ffffff;
-  padding: clamp(60px, 8vw, 120px) max(var(--side), (100% - 1240px) / 2) 0;
+  padding: clamp(60px, 8vw, 120px) max(var(--side), (100% - 1328px) / 2) 0;
   overflow: clip;
 }
 .house :focus-visible {

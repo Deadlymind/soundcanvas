@@ -142,7 +142,7 @@ export function Anatomy() {
       const { beats } = heardNow().analysis;
       const { index } = beatBefore(beats, at);
       places[2].value = beats.tempo ? t("{count} of {total}, {tempo} a minute", { count: index + 1, total: beats.times.length, tempo: Math.round(beats.tempo) }) : t("No steady beat");
-      // Loudness and tone need the sound itself.
+      // Loudness and tone need the sound itself. Until it is there, nothing stands in their place.
       if (!song) return;
       last = at;
       const loud = song.ear.loudness(at);
@@ -184,21 +184,21 @@ export function Anatomy() {
         <div>
           <dt>Wave</dt>
           <dd>
-            <output data-user-content="">–</output>
+            <output data-user-content="" />
             <p>How the air moves. Scope draws it as it is.</p>
           </dd>
         </div>
         <div>
           <dt>Tones</dt>
           <dd>
-            <output data-user-content="">–</output>
+            <output data-user-content="" />
             <p>Bass at the bottom, treble at the top. Rays, columns, mountains and letters listen to them.</p>
           </dd>
         </div>
         <div>
           <dt>Beat</dt>
           <dd>
-            <output data-user-content="">–</output>
+            <output data-user-content="" />
             <p>Where you would tap your foot. It bursts the rockets and drives flash and zoom.</p>
           </dd>
         </div>

@@ -24,6 +24,16 @@ export function View({ frame }: { frame: RefObject<HTMLDivElement | null> }) {
   const { project, busy, song, picture, panel, tryOut, settle, tapping } = desk;
   const [x, y] = shapes[project.shape];
   const canvas = useCanvas((c, w, h) => desk.paint(c, w, h, player.time));
+  const outside = useRef<HTMLParagraphElement>(null);
+  const { start, end } = desk.clip;
+  // Somebody who listens around in the song should know that this will not be in the video.
+  useEffect(
+    () =>
+      onFrame(() => {
+        if (outside.current) outside.current.hidden = player.time >= start - 0.01 && player.time <= end + 0.01;
+      }),
+    [start, end],
+  );
   const movable = panel === "backdrop" && Boolean(picture);
 
   /** The backdrop can be pushed around on the stage itself. */
@@ -64,6 +74,9 @@ export function View({ frame }: { frame: RefObject<HTMLDivElement | null> }) {
     <div className="view" ref={frame} style={{ "--ratio": x / y } as React.CSSProperties}>
       <div className="view-frame" style={{ aspectRatio: `${x} / ${y}` }} data-movable={movable ? "" : undefined}>
         <canvas ref={canvas} role="img" aria-label={t("The video at this moment")} onPointerDown={push} />
+        <p ref={outside} className="view-outside" hidden translate="no">
+          {t("Outside the clip")}
+        </p>
         {busy?.name ? (
           <div className="view-busy">
             <span className="view-moon" style={{ "--part": `${Math.round(busy.part * 100)}%` } as React.CSSProperties} aria-hidden="true" />
@@ -83,7 +96,7 @@ export function View({ frame }: { frame: RefObject<HTMLDivElement | null> }) {
 export function Transport({ frame, children }: { frame: RefObject<HTMLDivElement | null>; children?: React.ReactNode }) {
   useLocale();
   const desk = useDesk();
-  const { clip, song, heard, busy, tapping } = desk;
+  const { clip, song, heard, busy, seconds, tapping } = desk;
   const { playing, loop, volume } = usePlayer();
   const clock = useRef<HTMLSpanElement>(null);
   const [before, setBefore] = useState(1);
@@ -135,7 +148,7 @@ export function Transport({ frame, children }: { frame: RefObject<HTMLDivElement
           <span ref={clock} data-user-content="">
             {fineClock(player.time)}
           </span>
-          <span className="transport-end">/ {fineClock(clip.end)}</span>
+          <span className="transport-end">/ {fineClock(seconds)}</span>
         </p>
       )}
       <button type="button" className="knob" aria-pressed={loop} onClick={() => player.setLoop(!loop)} aria-label={t("Repeat the clip")} disabled={Boolean(tapping)}>

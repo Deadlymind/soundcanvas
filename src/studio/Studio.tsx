@@ -19,7 +19,7 @@ import { BeatPanel } from "./panels/BeatPanel";
 import { ClipPanel } from "./panels/ClipPanel";
 import { ShowPanel } from "./panels/ShowPanel";
 import { TapPad, WordsPanel } from "./panels/WordsPanel";
-import { fitClip } from "./project";
+import { clipAt } from "./project";
 import { Shows } from "./Shows";
 import { startTapping, tapNow } from "./tapping";
 import { Timeline } from "./Timeline";
@@ -72,8 +72,8 @@ export function Studio() {
     { id: "picture", title: t("Choose a picture"), group: t("File"), also: "background photo cover", run: () => pickFile(pictureKinds, (file) => void desk.openPicture(file)) },
     { id: "words", title: t("Open .lrc, .srt or .vtt"), group: t("File"), also: "lyrics subtitles", run: () => pickFile(wordKinds, (file) => void desk.openWords(file)) },
     { id: "tapping", title: t("Tap along"), group: t("Words"), also: "lyrics timing sync", run: () => startTapping(desk, "line"), when: calm && desk.lines.length > 0 },
-    { id: "start-here", title: t("Start the clip here"), group: t("Edit"), run: () => set((now) => ({ ...now, clip: fitClip({ ...clip, start: player.time }, seconds, "start") })), when: calm },
-    { id: "end-here", title: t("End the clip here"), group: t("Edit"), run: () => set((now) => ({ ...now, clip: fitClip({ ...clip, end: player.time }, seconds, "end") })), when: calm },
+    { id: "start-here", title: t("Start the clip here"), group: t("Edit"), run: () => set((now) => ({ ...now, clip: clipAt(clip, "start", player.time, seconds) })), when: calm },
+    { id: "end-here", title: t("End the clip here"), group: t("Edit"), run: () => set((now) => ({ ...now, clip: clipAt(clip, "end", player.time, seconds) })), when: calm },
     { id: "sample", title: t("Use the sample song"), group: t("File"), run: desk.bringSample, when: song?.sample === false },
     { id: "over", title: t("Start over"), group: t("Edit"), also: "new reset", run: desk.startOver, when: canUndo || desk.draft.savedAt !== null },
     ...styleNames.map((style) => ({ id: `show-${style}`, title: t("Show: {name}", { name: showName(style) }), group: t("Show"), run: () => setLook({ style }), when: desk.look.style !== style })),

@@ -60,6 +60,13 @@ export function fitClip(clip: Clip, seconds: number, held: "start" | "end" = "en
   return { start: tenth(start), end: end >= whole ? whole : tenth(end), fadeIn: tenth(fadeIn), fadeOut: tenth(Math.max(0, Math.min(clip.fadeOut, length - fadeIn))) };
 }
 
+/** Lets the clip start or end at `time`. Beyond its other end, the whole clip moves there. */
+export function clipAt(clip: Clip, side: "start" | "end", time: number, seconds: number): Clip {
+  const length = clip.end - clip.start;
+  if (side === "start") return fitClip({ ...clip, start: time, end: time > clip.end - shortest ? time + length : clip.end }, seconds, side);
+  return fitClip({ ...clip, end: time, start: time < clip.start + shortest ? time - length : clip.start }, seconds, side);
+}
+
 const text = (value: unknown, most: number) => (typeof value === "string" ? value.slice(0, most) : undefined);
 const seconds = (value: unknown): number | undefined => (typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : undefined);
 const object = (value: unknown): Record<string, unknown> => (value && typeof value === "object" ? (value as Record<string, unknown>) : {});

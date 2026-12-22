@@ -274,15 +274,15 @@ export function useDeskState(): Desk {
   const lines = useMemo<readonly Line[]>(() => project.lines ?? (project.song.id === sampleId ? sampleLines() : []), [project.lines, project.song.id, locale]);
   const shown = tapping?.lines ?? lines;
   const sung = useMemo(() => singingTimes(timedOf(shown)), [shown]);
-  // A line that is over when the clip begins, or begins when it is over, would only flicker.
+  // A line that is over when the clip begins, or begins when it is over, would only flicker in the video.
   const inClip = useMemo(() => sung.filter((line) => line.end > start + 0.1 && line.at < end - 0.2), [sung, start, end]);
   const beats = useMemo(() => (heard ? paced(heard.analysis.beats, project.pace) : undefined), [heard, project.pace]);
   const title = project.title ?? (heard ? titleOf(heard) : "");
   const artist = project.artist ?? (heard ? artistOf(heard) : "");
   const { look } = project;
   const paint = useCallback<Desk["paint"]>(
-    (c, w, h, time) => drawFilm(c, w, h, sceneOf(heard, look, { fonts: canvasFonts(), clip, title, artist, lines: inClip, ...(beats ? { beats } : {}), ...(backdrop ? { picture: backdrop } : {}) }), time, clip),
-    [heard, look, clip, title, artist, inClip, beats, backdrop],
+    (c, w, h, time) => drawFilm(c, w, h, sceneOf(heard, look, { fonts: canvasFonts(), clip, title, artist, lines: time < start || time > end ? sung : inClip, ...(beats ? { beats } : {}), ...(backdrop ? { picture: backdrop } : {}) }), time, clip),
+    [heard, look, clip, start, end, title, artist, sung, inClip, beats, backdrop],
   );
 
   const setLook = useCallback<Desk["setLook"]>((change, label) => set((project) => ({ ...project, look: { ...project.look, ...change } }), label), [set]);

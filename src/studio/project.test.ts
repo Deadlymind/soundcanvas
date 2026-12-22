@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { clock, exactClock, fineClock, readClock } from "../ui/time";
-import { firstProject, fitClip, projectFrom, shortest } from "./project";
+import { clipAt, firstProject, fitClip, projectFrom, shortest } from "./project";
 
 describe("the clip", () => {
   const clip = { start: 5, end: 20, fadeIn: 1, fadeOut: 1 };
@@ -12,6 +12,14 @@ describe("the clip", () => {
     expect(fitClip({ ...clip, start: 25 }, 30, "start")).toMatchObject({ start: 20 - shortest, end: 20 });
     expect(fitClip({ ...clip, end: 2 }, 30, "end")).toMatchObject({ start: 5, end: 5 + shortest });
     expect(fitClip({ ...clip, start: 40, end: 50 }, 30, "start")).toMatchObject({ start: 30 - shortest, end: 30 });
+  });
+  it("starts or ends where somebody listens, and comes along when that is somewhere else", () => {
+    expect(clipAt(clip, "start", 8, 60)).toMatchObject({ start: 8, end: 20 });
+    expect(clipAt(clip, "end", 12, 60)).toMatchObject({ start: 5, end: 12 });
+    expect(clipAt(clip, "start", 40, 60)).toMatchObject({ start: 40, end: 55 });
+    expect(clipAt(clip, "start", 50, 60)).toMatchObject({ start: 50, end: 60 });
+    expect(clipAt({ ...clip, start: 30, end: 40 }, "end", 25, 60)).toMatchObject({ start: 15, end: 25 });
+    expect(clipAt({ ...clip, start: 30, end: 40 }, "end", 4, 60)).toMatchObject({ start: 0, end: 4 });
   });
   it("leaves no room for fades that overlap", () => {
     const { start, end, fadeIn, fadeOut } = fitClip({ start: 0, end: 4, fadeIn: 3, fadeOut: 3 }, 30);

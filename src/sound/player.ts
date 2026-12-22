@@ -9,6 +9,9 @@ export class Player {
   private buffer?: AudioBuffer;
   private begun = 0;
   private from = 0;
+  /** Where the sound that plays now ends, or begins again. */
+  private until = 0;
+  private round = false;
   private at = 0;
   private region: Region = { start: 0, end: 0 };
   private looping = false;
@@ -49,16 +52,19 @@ export class Player {
     this.changed();
   }
 
-  /** The part that plays. */
+  /**
+   * The part that is played, or repeated. Whoever listens inside it stays inside it when it changes.
+   * Outside of it one can listen as well, to look for a better part.
+   */
   setRegion(region: Region): void {
-    if (region.start === this.region.start && region.end === this.region.end) return;
+    const { start, end } = this.region;
+    if (region.start === start && region.end === end) return;
     const { time } = this;
+    const inside = time >= start && time <= end;
     this.region = region;
-    if (this.playing) {
-      if (time < region.start || time >= region.end) this.begin(region.start);
-      else this.begin(time);
-    } else {
-      this.at = Math.max(region.start, Math.min(region.end, this.at));
+    if (this.playing) this.begin(inside && (time < region.start || time >= region.end) ? region.start : time);
+    else {
+      if (inside) this.at = Math.max(region.start, Math.min(region.end, this.at));
       this.changed();
     }
   }
@@ -96,8 +102,8 @@ export class Player {
     const run = Math.max(0, this.context.currentTime - late - this.begun);
     const { start, end } = this.region;
     const time = this.from + run;
-    if (time < end) return time;
-    return this.looping && end > start ? start + ((time - start) % (end - start)) : end;
+    if (time < this.until) return time;
+    return this.round ? start + ((time - start) % (end - start)) : this.until;
   }
 
   /** Wakes the loudspeaker. Browsers only allow that during a click or a key press. */
@@ -120,7 +126,8 @@ export class Player {
     if (this.context?.state !== "running") await this.context?.resume();
     const { start, end } = this.region;
     const wanted = at ?? this.time;
-    this.begin(wanted >= end - 0.02 || wanted < start ? start : wanted);
+    // Where the part or the song is over, the part begins again.
+    this.begin(Math.abs(wanted - end) < 0.02 || wanted >= this.buffer.duration - 0.02 ? start : wanted);
   }
 
   private begin(at: number): void {
@@ -131,20 +138,29 @@ export class Player {
     source.buffer = buffer;
     source.connect(volumeNode);
     const { start, end } = this.region;
+    // Behind the part the song goes on to its own end.
+    const behind = at >= end - 0.02;
     this.from = at;
     this.begun = context.currentTime + 0.02;
-    if (this.looping) {
+    this.until = behind ? buffer.duration : end;
+    this.round = this.looping && !behind && end > start;
+    if (this.round) {
+      // From a place before the part it plays into it, and then round and round.
       source.loop = true;
       source.loopStart = start;
       source.loopEnd = end;
       source.start(this.begun, at);
     } else {
-      source.start(this.begun, at, Math.max(0.01, end - at));
+      source.start(this.begun, at, Math.max(0.01, this.until - at));
       source.onended = () => {
         if (this.source !== source) return;
+        if (this.looping) {
+          this.begin(this.region.start);
+          return;
+        }
+        this.at = this.until;
         this.source = undefined;
         this.playing = false;
-        this.at = end;
         this.changed();
       };
     }
@@ -176,9 +192,9 @@ export class Player {
 
   /** Jumps to a moment. The song goes on from there if it was playing. Before there is a song, the moment is remembered. */
   seek(time: number): void {
-    const { start, end } = this.region;
-    const to = Math.max(start, this.buffer ? Math.min(end, time) : time);
-    if (this.playing) this.begin(to >= end - 0.02 ? start : to);
+    const last = this.buffer?.duration ?? Number.POSITIVE_INFINITY;
+    const to = Math.max(0, Math.min(last, time));
+    if (this.playing) this.begin(to >= last - 0.02 ? this.region.start : to);
     else {
       this.at = to;
       this.changed();

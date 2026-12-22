@@ -170,6 +170,15 @@
   cursor: move;
   touch-action: none;
 }
+.view-outside {
+  position: absolute;
+  top: 12px;
+  inset-inline-start: 12px;
+  padding: 5px 12px;
+  background: var(--deep);
+  font-size: 15px;
+  pointer-events: none;
+}
 .view:fullscreen {
   background: #000000;
 }
