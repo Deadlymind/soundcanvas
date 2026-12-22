@@ -127,3 +127,36 @@ export function webm({ video, audio, seconds, title }: Film): Bytes[] {
   const body = before + index.length + groups.reduce((sum, { size }) => sum + 12 + size, 0);
   return [head, idBytes(0x18538067), sizeBytes(body), info, tracks, index, ...groups.flatMap(({ parts, size }) => [idBytes(0x1f43b675), sizeBytes(size), ...parts])];
 }
+
+type Found = { start: number; body: number; end: number };
+
+/** Looks for an element between two places of a file. Its number and its size are as long as the zeros in front of them say. */
+function find(file: Uint8Array, from: number, to: number, wanted: number): Found | undefined {
+  for (let start = from; start < to; ) {
+    const wide = Math.clz32(file[start]) - 23;
+    const long = Math.clz32(file[start + wide]) - 23;
+    const body = start + wide + long;
+    let id = 0;
+    for (let i = start; i < start + wide; i += 1) id = id * 256 + file[i];
+    let size = file[start + wide] & (0xff >> long);
+    for (let i = start + wide + 1; i < body; i += 1) size = size * 256 + file[i];
+    if (id === wanted) return { start, body, end: body + size };
+    start = body + size;
+  }
+  return undefined;
+}
+
+/**
+ * The recorders of browsers do not say how long their video is. Players then show no
+ * length and cannot jump to a place, so this writes it into the first part of the file.
+ */
+export function withLength(file: Bytes, seconds: number): Bytes {
+  const segment = find(file, 0, file.length, 0x18538067);
+  const info = segment && find(file, segment.body, file.length, 0x1549a966);
+  if (!info) return file;
+  const scale = find(file, info.body, info.end, 0x2ad7b1);
+  const unit = scale ? file.subarray(scale.body, scale.end).reduce((sum, byte) => sum * 256 + byte, 0) : 1_000_000;
+  const old = find(file, info.body, info.end, 0x4489) ?? { start: info.end, end: info.end };
+  const about = element(0x1549a966, file.subarray(info.body, old.start), file.subarray(old.end, info.end), element(0x4489, real((seconds * 1e9) / unit)));
+  return join([file.subarray(0, info.start), about, file.subarray(info.end)]);
+}

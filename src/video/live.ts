@@ -1,15 +1,18 @@
 // The way out for browsers that cannot pack pictures themselves: the clip
 // plays once while a recorder films the canvas. It takes as long as the clip.
 import type { Job } from "./film";
+import { withLength } from "./webm";
 
-export async function recordLive({ draw, level, sound, clip, size, format, signal, report }: Job): Promise<Blob> {
+/** The recorder is running for a moment, in seconds, before the sound begins. */
+const lead = 0.05;
+
+export async function recordLive({ draw, level, sound, clip, size, format, signal, report }: Job, context: AudioContext): Promise<Blob> {
   const canvas = document.createElement("canvas");
   canvas.width = size.width;
   canvas.height = size.height;
   const c = canvas.getContext("2d", { alpha: false });
   if (!c) throw new Error("This browser gives no canvas.");
   const seconds = clip.end - clip.start;
-  const context = new AudioContext({ sampleRate: sound.rate });
   const from = Math.round(clip.start * sound.rate);
   const count = Math.round(seconds * sound.rate);
   const buffer = context.createBuffer(2, count, sound.rate);
@@ -42,6 +45,8 @@ export async function recordLive({ draw, level, sound, clip, size, format, signa
   try {
     draw(c, clip.start);
     await context.resume();
+    // Somebody may have stopped it before it began.
+    signal.throwIfAborted();
     await new Promise<void>((resolve, reject) => {
       recorder.onerror = () => reject(new Error("The recorder stopped."));
       recorder.onstop = () => resolve();
@@ -49,7 +54,7 @@ export async function recordLive({ draw, level, sound, clip, size, format, signa
         if (recorder.state !== "inactive") recorder.stop();
       };
       signal.addEventListener("abort", stop, { once: true });
-      const start = context.currentTime + 0.05;
+      const start = context.currentTime + lead;
       const paint = () => {
         const time = Math.min(seconds, Math.max(0, context.currentTime - start));
         draw(c, clip.start + time);
@@ -66,9 +71,9 @@ export async function recordLive({ draw, level, sound, clip, size, format, signa
     cancelAnimationFrame(frame);
     document.removeEventListener("visibilitychange", wait);
     for (const track of stream.getTracks()) track.stop();
-    await context.close();
     canvas.width = 0;
   }
+  if (format.ending === "webm" && parts.length) parts[0] = new Blob([withLength(new Uint8Array(await parts[0].arrayBuffer()), lead + seconds)]);
   report(1);
   return new Blob(parts, { type: format.mime.split(";")[0] });
 }

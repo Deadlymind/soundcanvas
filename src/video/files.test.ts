@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { bitrateFor, levelFor, shapeNames, sizeOf } from "./formats";
 import { mp4 } from "./mp4";
-import { type Film, join, opusHead, type Sample } from "./samples";
-import { webm } from "./webm";
+import { type Film, join, opusHead, type Sample, textBytes } from "./samples";
+import { webm, withLength } from "./webm";
 
 const data = (size: number, value: number) => new Uint8Array(size).fill(value);
 /** Two seconds of pictures at 30 a second, and sound in pieces of 20 milliseconds. */
@@ -152,6 +152,31 @@ describe("a WebM file", () => {
       const [, place] = elements(bytes, where.body, where.end);
       expect(segment.body + view.getUint32(place.end - 4)).toBe(groups[i].start);
     }
+  });
+});
+
+describe("the file of a browser's own recorder", () => {
+  // Recorders write short sizes, and leave the end open.
+  const short = (id: number[], ...content: number[]) => [...id, 0x80 | content.length, ...content];
+  const open = [1, 255, 255, 255, 255, 255, 255, 255];
+  const start = [...short([0x1a, 0x45, 0xdf, 0xa3], ...short([0x42, 0x82], ...textBytes("webm"))), 0x18, 0x53, 0x80, 0x67, ...open];
+  const unit = short([0x2a, 0xd7, 0xb1], 0x0f, 0x42, 0x40);
+  const maker = short([0x4d, 0x80], ...textBytes("Chrome"));
+  const rest = [...short([0x16, 0x54, 0xae, 0x6b], ...short([0xae], 1, 2, 3)), 0x1f, 0x43, 0xb6, 0x75, ...open, ...short([0xe7], 0)];
+  const recorded = (...about: number[]) => Uint8Array.from([...start, ...short([0x15, 0x49, 0xa9, 0x66], ...about), ...rest]);
+
+  it("gets the length that was missing, and keeps everything else", () => {
+    // 2500 milliseconds, as a number of eight bytes.
+    const length = [0x44, 0x89, 1, 0, 0, 0, 0, 0, 0, 8, 0x40, 0xa3, 0x88, 0, 0, 0, 0, 0];
+    const about = [...unit, ...maker, ...length];
+    const wanted = [...start, 0x15, 0x49, 0xa9, 0x66, 1, 0, 0, 0, 0, 0, 0, about.length, ...about, ...rest];
+    expect([...withLength(recorded(...unit, ...maker), 2.5)]).toEqual(wanted);
+    // Some write a zero in its place.
+    expect([...withLength(recorded(...unit, ...short([0x44, 0x89], 0, 0, 0, 0), ...maker), 2.5)]).toEqual(wanted);
+  });
+
+  it("is left alone when it is something else", () => {
+    for (const other of [new Uint8Array(0), data(40, 0), data(40, 255), join(mp4(film("avc")))]) expect(withLength(other, 2)).toBe(other);
   });
 });
 

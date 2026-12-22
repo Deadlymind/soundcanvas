@@ -132,6 +132,27 @@ const playBack = (page: Page, bytes: Buffer, type: string) =>
     { data: bytes.toString("base64"), type },
   );
 
+/** Two and a half loud seconds in the middle of the sample song. */
+async function shortClip(page: Page): Promise<void> {
+  await tab(page, "Clip").click();
+  await page.getByLabel("Start", { exact: true }).fill("24");
+  await page.getByLabel("Start", { exact: true }).press("Enter");
+  await page.getByLabel("Length", { exact: true }).fill("2.5");
+  await page.getByLabel("Length", { exact: true }).press("Enter");
+  await expect(page.getByLabel("End", { exact: true })).toHaveValue("0:26.50");
+}
+
+/** The video of that clip has its size and length, its sound, and pictures that move. */
+async function isShortClip(page: Page, bytes: Buffer, type: string): Promise<void> {
+  const film = await playBack(page, bytes, type);
+  expect([film.width, film.height]).toEqual([720, 720]);
+  expect(film.seconds).toBeCloseTo(2.5, 0);
+  expect(film.sound).toBeGreaterThan(2.3);
+  expect(film.sound).toBeLessThan(2.7);
+  expect(film.peak, "the drop is loud").toBeGreaterThan(0.4);
+  expect(apart(film.pictures[0], film.pictures[1]), "the pictures move").toBeGreaterThan(1);
+}
+
 test.describe("the first page", () => {
   test("plays its song, and the headline follows the bass", async ({ page }) => {
     const problems = watch(page);
@@ -621,12 +642,7 @@ test.describe("the editor", () => {
       const problems = watch(page);
       await page.setViewportSize(sizes.desktop);
       await openEditor(page, "/editor/?show=fireworks&shape=square");
-      await tab(page, "Clip").click();
-      await page.getByLabel("Start", { exact: true }).fill("24");
-      await page.getByLabel("Start", { exact: true }).press("Enter");
-      await page.getByLabel("Length", { exact: true }).fill("2.5");
-      await page.getByLabel("Length", { exact: true }).press("Enter");
-      await expect(page.getByLabel("End", { exact: true })).toHaveValue("0:26.50");
+      await shortClip(page);
       await page.keyboard.press("ControlOrMeta+s");
       const sheet = page.getByRole("dialog", { name: "Export video" });
       await expect(sheet).toBeVisible();
@@ -644,13 +660,7 @@ test.describe("the editor", () => {
       await expect(page.getByRole("dialog", { name: "Your video is ready" })).toBeVisible();
       await page.waitForTimeout(500);
       await shoot(page, `editor-done-${format.toLowerCase()}`);
-      const film = await playBack(page, bytes, format === "MP4" ? "video/mp4" : "video/webm");
-      expect([film.width, film.height]).toEqual([720, 720]);
-      expect(film.seconds).toBeCloseTo(2.5, 0);
-      expect(film.sound).toBeGreaterThan(2.3);
-      expect(film.sound).toBeLessThan(2.7);
-      expect(film.peak, "the drop is loud").toBeGreaterThan(0.4);
-      expect(apart(film.pictures[0], film.pictures[1]), "the pictures move").toBeGreaterThan(1);
+      await isShortClip(page, bytes, format === "MP4" ? "video/mp4" : "video/webm");
       if (format === "MP4") {
         // The video knows its title, also under another name.
         await button(page.getByRole("dialog"), "Close").click();
@@ -662,6 +672,31 @@ test.describe("the editor", () => {
       expect(problems).toEqual([]);
     });
   }
+
+  test("films the clip where the browser cannot pack pictures itself", async ({ page }) => {
+    test.setTimeout(180_000);
+    const problems = watch(page);
+    await page.addInitScript(() => {
+      Reflect.deleteProperty(window, "VideoEncoder");
+      const supports = MediaRecorder.isTypeSupported.bind(MediaRecorder);
+      MediaRecorder.isTypeSupported = (type) => !type.includes("mp4") && supports(type);
+    });
+    await page.setViewportSize(sizes.desktop);
+    await openEditor(page, "/editor/?show=fireworks&shape=square");
+    await shortClip(page);
+    await button(page, "Export video").click();
+    const sheet = page.getByRole("dialog", { name: "Export video" });
+    await expect(sheet).toContainText("it takes as long as the clip");
+    // There is only one kind of file to choose.
+    await expect(sheet.getByRole("group", { name: "File" })).toHaveCount(0);
+    await pick(sheet, "720p");
+    await shoot(page, "editor-export-live");
+    const { name, bytes } = await saved(page, () => button(sheet, "Export video").click(), 150_000);
+    expect(name).toBe("After midnight.webm");
+    await expect(page.getByRole("dialog", { name: "Your video is ready" })).toBeVisible();
+    await isShortClip(page, bytes, "video/webm");
+    expect(problems).toEqual([]);
+  });
 
   test("goes on with the video when its window is closed", async ({ page }) => {
     test.setTimeout(180_000);

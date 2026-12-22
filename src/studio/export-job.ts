@@ -48,6 +48,9 @@ export async function startWork(job: Omit<Job, "signal" | "report">, name: strin
   const begun = performance.now();
   let told = 0;
   publish({ state: "working", name, part: 0, left: null });
+  // Safari only lets a sound begin in the moment of a click, so this must not wait for anything.
+  const speaker = job.format.id === "live" ? new AudioContext({ sampleRate: job.sound.rate }) : undefined;
+  void speaker?.resume();
   const sleep = await stayAwake();
   window.addEventListener("beforeunload", warn);
   const report = (part: number) => {
@@ -59,7 +62,7 @@ export async function startWork(job: Omit<Job, "signal" | "report">, name: strin
   };
   try {
     const all = { ...job, signal: mine.signal, report };
-    const blob = job.format.id === "live" ? await (await import("@/video/live")).recordLive(all) : await (await import("@/video/film")).makeFilm(all);
+    const blob = speaker ? await (await import("@/video/live")).recordLive(all, speaker) : await (await import("@/video/film")).makeFilm(all);
     if (mine.signal.aborted) return "stopped";
     const file = new File([blob], name, { type: blob.type });
     publish({ state: "done", file, address: URL.createObjectURL(file), seconds: (performance.now() - begun) / 1000, width: job.size.width, height: job.size.height });
@@ -71,6 +74,7 @@ export async function startWork(job: Omit<Job, "signal" | "report">, name: strin
   } finally {
     // Another video may have been started in the meantime. It still needs the warning.
     if (control === mine) window.removeEventListener("beforeunload", warn);
+    void speaker?.close();
     sleep();
   }
 }
