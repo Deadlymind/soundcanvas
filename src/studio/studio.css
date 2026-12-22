@@ -141,6 +141,10 @@
   min-height: 0;
   padding: 6px 16px 12px;
 }
+/* Only a phone holds the stage and its buttons together. */
+.hall-top {
+  display: contents;
+}
 .view {
   container-type: size;
   display: grid;
@@ -1168,6 +1172,7 @@
 /* Keeps its place, so that nothing jumps when it speaks. */
 .export-kept {
   min-height: 1.45em;
+  margin-bottom: -12px;
   font-size: 15px;
   line-height: 1.45;
   overflow-wrap: anywhere;
@@ -1193,7 +1198,7 @@
       "shows" auto
       "panel" minmax(0, 1fr) / minmax(0, 1fr);
   }
-  .studio:has(.tap) .shows,
+  .studio[data-tapping] .shows,
   .studio:not(:has(#tab-show[aria-selected="true"])) .shows {
     display: none;
   }
@@ -1313,7 +1318,7 @@
     padding: 14px;
   }
   .tap-words {
-    min-height: 74px;
+    min-height: 62px;
     gap: 4px;
   }
   .tap-now {
@@ -1328,11 +1333,11 @@
     display: none;
   }
   /* The pad needs the room, and it stops and starts the song by itself. */
-  .studio:has(.tap) .transport {
+  .studio[data-tapping] :is(.bar, .transport) {
     display: none;
   }
-  .studio:has(.tap) .view {
-    height: min((100vw - 24px) / var(--ratio), 25svh);
+  .studio[data-tapping] .view {
+    height: min((100vw - 24px) / var(--ratio), 20svh);
   }
   .export {
     width: 100%;
@@ -1345,6 +1350,144 @@
 }
 @media (max-width: 379px) {
   .transport-full {
+    display: none;
+  }
+}
+/*
+  The bars of a phone browser leave little height. So the page itself scrolls:
+  the stage and its buttons stay above, the tabs stay under the thumb.
+*/
+@media (max-width: 699px) and (min-height: 561px) {
+  .studio:not([data-tapping]) {
+    display: flex;
+    flex-direction: column;
+    height: auto;
+    min-height: calc(100svh - var(--top));
+  }
+  .studio:not([data-tapping]) :is(.hall, .panel) {
+    display: contents;
+  }
+  .studio:not([data-tapping]) .bar {
+    position: sticky;
+    z-index: 5;
+    top: 0;
+    height: 56px;
+    background: var(--deep);
+  }
+  .studio:not([data-tapping]) .hall-top {
+    display: block;
+    position: sticky;
+    z-index: 4;
+    top: 56px;
+    padding-inline: 12px;
+    background: var(--deep);
+  }
+  .studio:not([data-tapping]) .time {
+    flex: none;
+    margin: 0 12px 6px;
+  }
+  .studio:not([data-tapping]) .shows {
+    order: 1;
+  }
+  .panel-body {
+    order: 2;
+    flex: 1 0 auto;
+    overflow: visible;
+    background: var(--ground);
+  }
+  .tabs {
+    order: 3;
+    position: sticky;
+    z-index: 4;
+    bottom: 0;
+  }
+  html:has(.studio:not([data-tapping])) {
+    scroll-padding: calc(34svh + 118px) 0 72px;
+  }
+  /* Messages leave the tabs free. */
+  body:has(.studio) .k-toasts {
+    bottom: 74px;
+  }
+}
+@media (max-width: 699px) and (max-height: 720px) {
+  .tap {
+    gap: 8px;
+  }
+  .tap-pad {
+    width: 116px;
+    height: 116px;
+  }
+}
+/* A phone on its side: the stage on the left, the desk on the right. */
+@media (max-width: 1020px) and (min-width: 560px) and (max-height: 560px) {
+  .studio {
+    grid-template:
+      "bar bar" auto
+      "hall shows" auto
+      "hall panel" minmax(0, 1fr) / minmax(0, 1fr) minmax(290px, 44%);
+    height: 100svh;
+    min-height: 330px;
+  }
+  .bar {
+    padding-block: 3px;
+  }
+  .hall {
+    grid-template-rows: minmax(0, 1fr) auto auto;
+    padding-bottom: 0;
+  }
+  .view,
+  .studio[data-tapping] .view {
+    height: auto;
+  }
+  .transport {
+    padding-block: 4px;
+    gap: 0;
+  }
+  .transport-play {
+    width: 46px;
+    height: 46px;
+  }
+  .transport-volume,
+  .transport-save,
+  .transport-end {
+    display: none;
+  }
+  .time {
+    --street: 60px;
+    height: calc(var(--street) + 32px);
+  }
+  .shows-one {
+    grid-template-rows: 44px auto;
+  }
+  .panel-body {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 14px 16px 24px;
+  }
+  .tabs button {
+    min-height: 48px;
+    padding-block: 5px;
+    gap: 2px;
+  }
+  .tap {
+    gap: 8px;
+    padding: 10px;
+  }
+  .tap-words {
+    min-height: 0;
+    gap: 2px;
+  }
+  .tap-now {
+    font-size: 19px;
+  }
+  .tap-pad {
+    width: 104px;
+    height: 104px;
+    font-size: 24px;
+  }
+  .tap-hint {
+    display: none;
+  }
+  .studio[data-tapping] :is(.bar, .transport) {
     display: none;
   }
 }

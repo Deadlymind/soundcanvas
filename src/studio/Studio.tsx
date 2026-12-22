@@ -1,6 +1,6 @@
 "use client";
 import { Captions, Drum, FolderOpen, Image, Redo2, Scissors, SlidersHorizontal, Undo2, ZoomIn, ZoomOut } from "lucide-react";
-import { type KeyboardEvent, useEffect, useRef, useState } from "react";
+import { type KeyboardEvent, type RefObject, useEffect, useRef, useState } from "react";
 import { t } from "@/i18n";
 import { toast, useCommands, useIntake } from "@/kit";
 import { player } from "@/sound/player";
@@ -34,6 +34,7 @@ export function Studio() {
   const { song, heard, tapping, undo, redo, canUndo, canRedo, clip, seconds, set, setLook } = desk;
   const { playing } = usePlayer();
   const frame = useRef<HTMLDivElement>(null);
+  const top = useRef<HTMLDivElement>(null);
   const zoomer = useRef<Zoom>(null);
   const [exporting, setExporting] = useState(false);
   const intake = useIntake({ accept: everything, multiple: true, onFiles: desk.openFiles, dropText: t("Drop a song, its words or a picture") });
@@ -82,18 +83,20 @@ export function Studio() {
         <Bar choose={choose} openExport={() => setExporting(true)} />
         <Shows />
         <section className="hall" aria-label={t("Stage")}>
-          <View frame={frame} />
-          <Transport frame={frame}>
-            <button type="button" className="knob transport-zoom" onClick={() => zoomer.current?.by(0.5)} aria-label={t("Show more of the song")}>
-              <ZoomOut aria-hidden="true" size={20} />
-            </button>
-            <button type="button" className="knob transport-zoom" onClick={() => zoomer.current?.by(2)} aria-label={t("Look closer at the song")}>
-              <ZoomIn aria-hidden="true" size={20} />
-            </button>
-          </Transport>
+          <div className="hall-top" ref={top}>
+            <View frame={frame} />
+            <Transport frame={frame}>
+              <button type="button" className="knob transport-zoom" onClick={() => zoomer.current?.by(0.5)} aria-label={t("Show more of the song")}>
+                <ZoomOut aria-hidden="true" size={20} />
+              </button>
+              <button type="button" className="knob transport-zoom" onClick={() => zoomer.current?.by(2)} aria-label={t("Look closer at the song")}>
+                <ZoomIn aria-hidden="true" size={20} />
+              </button>
+            </Transport>
+          </div>
           <Timeline zoomer={zoomer} />
         </section>
-        {tapping ? <TapPad /> : <Panels />}
+        {tapping ? <TapPad /> : <Panels stage={top} />}
         <ExportDialog open={exporting} close={() => setExporting(false)} />
       </div>
     </DeskProvider>
@@ -151,13 +154,17 @@ const icons = { show: SlidersHorizontal, words: Captions, beat: Drum, backdrop: 
 const label = (panel: PanelName): string => ({ show: t("Show"), words: t("Words"), beat: t("Beat"), backdrop: t("Backdrop"), clip: t("Clip") })[panel];
 const contents = { show: ShowPanel, words: WordsPanel, beat: BeatPanel, backdrop: BackdropPanel, clip: ClipPanel } as const;
 
-function Panels() {
+function Panels({ stage }: { stage: RefObject<HTMLDivElement | null> }) {
   const { panel, setPanel } = useDesk();
   const body = useRef<HTMLDivElement>(null);
   const Content = contents[panel];
   // biome-ignore lint/correctness/useExhaustiveDependencies: another panel starts at its top
   useEffect(() => {
-    if (body.current) body.current.scrollTop = 0;
+    if (!body.current) return;
+    body.current.scrollTop = 0;
+    // On a phone the page scrolls instead, below a stage that stays where it is.
+    const hidden = (stage.current?.getBoundingClientRect().bottom ?? 0) - body.current.getBoundingClientRect().top;
+    if (hidden > 0) window.scrollBy({ top: -hidden, behavior: "instant" });
   }, [panel]);
   const walk = (event: KeyboardEvent<HTMLDivElement>) => {
     const way = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: 1, ArrowUp: -1 }[event.key];

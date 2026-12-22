@@ -250,6 +250,26 @@ test.describe("the first page", () => {
     await expect(page.getByRole("radio", { name: /^Tall/ })).toBeChecked();
   });
 
+  test("fits large, low and very small windows", async ({ page }) => {
+    for (const [width, height] of [[2560, 1440], [1920, 1080], [1280, 620], [844, 390], [390, 664], [360, 640]]) {
+      await page.setViewportSize({ width, height });
+      await page.goto("/");
+      await settle(page);
+      expect(await overflow(page), `${width}`).toEqual([]);
+      await expect(button(page, "Sound on")).toBeInViewport({ ratio: 0.6 });
+      await button(page, "Next show").click();
+      await page.waitForTimeout(700);
+      await shoot(page, `home-${width}`);
+      await page.goto("/editor/");
+      await expect(page.locator(".transport-play[data-tuning]")).toHaveCount(0, making);
+      await settle(page);
+      expect(await overflow(page), `editor at ${width}`).toEqual([]);
+      await expect(button(page, "Play")).toBeInViewport();
+      await expect(button(page, "Export video")).toBeInViewport();
+      await shoot(page, `editor-${width}`);
+    }
+  });
+
   test("plays on a phone", async ({ browser }) => {
     const context = await browser.newContext({ viewport: sizes.phone, hasTouch: true, isMobile: true, locale: "en-US" });
     const page = await context.newPage();
@@ -616,6 +636,17 @@ test.describe("the editor", () => {
       await shoot(page, `editor-phone-${name.toLowerCase()}`);
       expect(await overflow(page), name).toEqual([]);
     }
+    // The bars of the browser take their share. The page scrolls below the stage then.
+    await page.setViewportSize({ width: 390, height: 664 });
+    await tab(page, "Show").tap();
+    await button(page, "Open a file with looks").scrollIntoViewIfNeeded();
+    for (const part of [video(page), button(page, "Play"), button(page, "Export video"), tab(page, "Clip")]) await expect(part).toBeInViewport({ ratio: 1 });
+    await shoot(page, "editor-phone-scrolled");
+    await tab(page, "Clip").tap();
+    const above = (await page.locator(".hall-top").boundingBox()) as { y: number; height: number };
+    const heading = (await page.getByRole("heading", { name: "Shape" }).boundingBox()) as { y: number };
+    expect(heading.y, "another tab starts right below the stage").toBeGreaterThanOrEqual(above.y + above.height);
+    expect(heading.y).toBeLessThan(above.y + above.height + 60);
     await page.getByLabel("Length", { exact: true }).fill("1");
     await page.getByLabel("Length", { exact: true }).press("Enter");
     await button(page, "Export video").tap();
@@ -631,6 +662,7 @@ test.describe("the editor", () => {
     await button(page, "Tap along").tap();
     await page.waitForTimeout(600);
     await shoot(page, "editor-phone-tapping");
+    for (const name of ["Tap", "One line back", "Finish here", "Cancel"]) await expect(button(page, name)).toBeInViewport({ ratio: 1 });
     await button(page, "Cancel").tap();
     await page.waitForTimeout(900);
     await page.reload();

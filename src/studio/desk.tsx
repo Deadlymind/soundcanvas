@@ -209,7 +209,7 @@ export function useDeskState(): Desk {
       .catch((cause) => {
         if (!active) return;
         show(null);
-        tell(cause, new Issue("The sample song could not be made on this device.", {}, "Open a song of your own instead."));
+        tell(cause, new Issue("The sample song could not be made on this device.", {}, "Choose a song of your own instead."));
         if (wanted !== sampleId) set(withSample);
       });
     return () => {

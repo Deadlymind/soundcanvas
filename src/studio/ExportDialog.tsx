@@ -245,6 +245,7 @@ function Working({ work }: { work: Extract<Work, { state: "working" }> }) {
 
 function Done({ work: { file, address, seconds, width, height } }: { work: Extract<Work, { state: "done" }> }) {
   const [again, setAgain] = useState(false);
+  const facts = { size: readableSize(file.size), time: seconds < 60 ? `${Math.max(1, Math.round(seconds))} s` : clock(seconds) };
   const canShare = typeof navigator.canShare === "function" && navigator.canShare({ files: [file] });
   return (
     <>
@@ -254,8 +255,8 @@ function Done({ work: { file, address, seconds, width, height } }: { work: Extra
         <strong dir="auto" data-user-content="">
           {file.name}
         </strong>
-        <span className="export-facts" translate="no">
-          {t("Saved. {size}, made in {time}", { size: readableSize(file.size), time: seconds < 60 ? `${Math.max(1, Math.round(seconds))} s` : clock(seconds) })}
+        <span className="export-facts" role="status" translate="no">
+          {again ? t("Saved again. {size}, made in {time}", facts) : t("Saved. {size}, made in {time}", facts)}
         </span>
       </p>
       <div className="buttons">
@@ -280,7 +281,6 @@ function Done({ work: { file, address, seconds, width, height } }: { work: Extra
           {t("Make another one")}
         </button>
       </div>
-      <Kept last={again ? { blob: file, name: file.name } : null} />
     </>
   );
 }

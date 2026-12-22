@@ -65,7 +65,7 @@ export function Stage() {
       const words = stage.current?.querySelector(".headline")?.getBoundingClientRect();
       const town = stage.current?.querySelector(".stage-town")?.getBoundingClientRect();
       if (!box || !words || !town) return;
-      const wide = box.width > 860;
+      const wide = !window.matchMedia("(max-width: 860px) and (orientation: portrait)").matches;
       spot.current = wide ? { x: rtl() ? 0.24 : 0.76, y: (town.top + 30 - box.top) / 2 / box.height + 0.06 } : { x: 0.5, y: ((words.bottom + town.top + 44) / 2 - box.top) / box.height };
       stage.current?.style.setProperty("--spot", `${spot.current.x * 100}%`);
       // Every line of the text, so that no star stands in for an apostrophe.
