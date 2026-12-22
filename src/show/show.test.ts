@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { analyse } from "../sound/analyse";
 import { Ear, type Sound } from "../sound/ear";
 import { palettes } from "./colour";
+import { awayFrom } from "./frame";
 import { creditPlaces, effects, firstLook, type Look, places, styleNames, wordStyles } from "./look";
 import { drawFilm, fadeAt, flashEvery, type Scene } from "./show";
 import { singingTimes } from "./words";
@@ -80,6 +81,19 @@ describe("drawing the show", () => {
     const { c, calls } = canvas();
     drawFilm(c, 320, 180, scene({}, { picture: { image: {} as CanvasImageSource, width: 400, height: 100 } }), 2, clip);
     expect(calls.get("drawImage")).toBe(1);
+  });
+});
+
+describe("the quiet places of the picture", () => {
+  const size = { w: 400, h: 200, base: 200 };
+  const words = [{ x: 0.25, y: 0.25, wide: 0.25, tall: 0.5 }];
+  it("keep every speck of dust out, and let it come back softly around them", () => {
+    expect([[150, 100], [101, 51], [199, 149]].map(([x, y]) => awayFrom(words, x, y, size))).toEqual([0, 0, 0]);
+    expect(awayFrom(words, 300, 100, size)).toBe(1);
+    const way = [200, 202, 204, 206, 210].map((x) => awayFrom(words, x, 100, size));
+    for (const [i, free] of way.entries()) if (i) expect(free).toBeGreaterThanOrEqual(way[i - 1]);
+    expect(way.at(-1)).toBe(1);
+    expect(awayFrom([], 150, 100, size)).toBe(1);
   });
 });
 

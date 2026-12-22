@@ -2,7 +2,7 @@
 import { t } from "@/i18n";
 import { toast } from "@/kit";
 import { player } from "@/sound/player";
-import { type Line, tap } from "@/show/words";
+import { keepLater, type Line, tap } from "@/show/words";
 import type { Desk, Tapping } from "./desk";
 
 /** Begins with the first line without a time, or all over again when every line has one. */
@@ -44,13 +44,14 @@ export function tapBack(desk: Desk): void {
   else void player.play(to);
 }
 
-export function finish(desk: Desk, lines: readonly Line[] = desk.tapping?.lines ?? []): void {
+export function finish(desk: Desk, tapped: readonly Line[] = desk.tapping?.lines ?? []): void {
   const { set, setTapping, clip } = desk;
   setTapping(null);
   player.setLoop(true);
+  if (tapped.every((line) => line.at === null)) return;
+  const lines = keepLater(tapped, desk.lines);
   const timed = lines.filter((line) => line.at !== null).length;
-  if (!timed) return;
-  set((now) => ({ ...now, lines: [...lines] }));
+  set((now) => ({ ...now, lines }));
   toast.success(timed === lines.length ? t("Every line has its time") : t("{count} of {total} lines have a time", { count: timed, total: lines.length }), {
     id: "tapped",
     action: {

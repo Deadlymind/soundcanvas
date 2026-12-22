@@ -1,10 +1,12 @@
 // The songs that are open, and what one page hands to the next.
 import type { ShapeName } from "../video/formats";
 import type { StyleName } from "../show/look";
+import { locale } from "../i18n";
 import type { Analysis } from "./analyse";
 import { Ear, type Sound } from "./ear";
 import { listen, sampleSong } from "./listen";
 import { bufferOf, namesFrom, readSong } from "./song-file";
+import { readTags } from "./tags";
 
 export type Song = {
   id: string;
@@ -13,6 +15,9 @@ export type Song = {
   title: string;
   artist: string;
   sample: boolean;
+  /** The words and the cover, where the file brings them along. */
+  words?: string;
+  cover?: Blob;
   file?: Blob;
   buffer: AudioBuffer;
   sound: Sound;
@@ -51,11 +56,13 @@ let count = 0;
 /** Reads a file of the visitor and listens through it. `report` goes from 0 to 1. */
 export async function songFrom(file: Blob & { name?: string }, name = file.name ?? "", report?: Report, id?: string): Promise<Song> {
   report?.(0.04);
+  const { title, artist, words, cover } = await readTags(file, locale());
   const { sound, buffer } = await readSong(file);
   report?.(0.35);
   const analysis = await listen(sound, (part) => report?.(0.35 + part * 0.65));
   count += 1;
-  return { id: id ?? `song-${Date.now().toString(36)}-${count}`, name, ...namesFrom(name), sample: false, file, buffer, sound, analysis, ear: new Ear(sound, analysis.lift) };
+  const named = namesFrom(name);
+  return { id: id ?? `song-${Date.now().toString(36)}-${count}`, name, title: title ?? named.title, artist: artist ?? named.artist, words, cover, sample: false, file, buffer, sound, analysis, ear: new Ear(sound, analysis.lift) };
 }
 
 /** What the first page gives to the editor. It lives as long as the visit, which is all that is needed. */

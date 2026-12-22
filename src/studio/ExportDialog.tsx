@@ -5,7 +5,7 @@ import { plural, t } from "@/i18n";
 import { readableSize, SendMenu, save } from "@/kit";
 import { player } from "@/sound/player";
 import { fadeAt } from "@/show/show";
-import { clock } from "@/ui/time";
+import { clock, fineClock } from "@/ui/time";
 import { useLocale } from "@/use-locale";
 import { bitrateFor, type Format, formatsFor, sizeOf } from "@/video/formats";
 import { type Desk, useDesk } from "./desk";
@@ -148,7 +148,7 @@ function Choose({ failed }: { failed: boolean }) {
         <bdi>
           {width} × {height}
         </bdi>
-        <bdi>{clock(seconds)}</bdi>
+        <bdi>{fineClock(seconds)}</bdi>
         <span>{t("up to {size}", { size: readableSize(most) })}</span>
       </p>
       <button type="button" className="button export-go" disabled={!song || !format} onClick={() => format && void make(desk, format, size)}>
@@ -226,7 +226,7 @@ function Done({ work: { file, address, seconds } }: { work: Extract<Work, { stat
           {file.name}
         </strong>
         <span className="export-facts" translate="no">
-          {t("{size}, made in {time}", { size: readableSize(file.size), time: clock(Math.max(1, seconds)) })}
+          {t("{size}, made in {time}", { size: readableSize(file.size), time: seconds < 60 ? `${Math.max(1, Math.round(seconds))} s` : clock(seconds) })}
         </span>
       </p>
       <div className="buttons">

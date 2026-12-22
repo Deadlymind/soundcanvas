@@ -8,6 +8,7 @@
 .stage {
   --rail: 84px;
   --town: clamp(170px, 30svh, 320px);
+  --moon: clamp(164px, 15.5vw, 236px);
   position: relative;
   isolation: isolate;
   overflow: clip;
@@ -45,7 +46,7 @@
   pointer-events: none;
 }
 .stage-moon {
-  --size: clamp(164px, 15.5vw, 236px);
+  --size: var(--moon);
   position: absolute;
   z-index: 1;
   left: calc(var(--spot, 70%) - var(--size) / 2);
@@ -66,11 +67,6 @@
     radial-gradient(circle at 62% 10%, #f1d13f 0 3%, transparent 3.5%), var(--lemon);
   color: var(--night);
   font: 700 19px/1.15 var(--text);
-  transition:
-    left 0.45s cubic-bezier(0.5, 0, 0.15, 1),
-    top 0.45s cubic-bezier(0.5, 0, 0.15, 1),
-    width 0.45s cubic-bezier(0.5, 0, 0.15, 1),
-    height 0.45s cubic-bezier(0.5, 0, 0.15, 1);
 }
 .stage-moon svg {
   width: 30%;
@@ -86,13 +82,18 @@
   left: var(--side);
   top: calc(100% - var(--rail) / 2 - 28px);
   padding: 0;
+  transition:
+    left 0.45s cubic-bezier(0.5, 0, 0.15, 1),
+    top 0.45s cubic-bezier(0.5, 0, 0.15, 1),
+    width 0.45s cubic-bezier(0.5, 0, 0.15, 1),
+    height 0.45s cubic-bezier(0.5, 0, 0.15, 1);
 }
 .stage[data-on] .stage-moon svg {
   width: 24px;
   height: 24px;
 }
 [dir="rtl"] .stage[data-on] .stage-moon {
-  left: calc(100% - var(--side) - 56px);
+  left: calc(100% - var(--side) - var(--size));
 }
 .stage-tuning {
   display: grid;
@@ -230,12 +231,13 @@
   .stage {
     --rail: 132px;
     --town: clamp(110px, 16svh, 170px);
+    --moon: clamp(124px, 22vw, 184px);
     min-height: clamp(596px, 100svh, 916px);
   }
   .stage-words {
     width: auto;
-    margin-inline: 20px;
-    padding: calc(var(--top) + 24px) 0 calc(var(--rail) + var(--town) + 96px);
+    margin-inline: var(--side);
+    padding: calc(var(--top) + 24px) 0 calc(var(--rail) + var(--town) + var(--moon) * 0.66 + 14px);
   }
   .headline {
     font-size: calc(clamp(36px, 10.6vw, 68px) * var(--fit, 1));
@@ -251,22 +253,13 @@
     visibility: hidden;
   }
   .stage-moon {
-    --size: 124px;
     top: calc(100% - var(--rail) - var(--town) - var(--size) * 0.66);
-    font-size: 15px;
+    font-size: clamp(15px, 2.3vw, 19px);
     padding-bottom: 12px;
-  }
-  .stage-moon svg {
-    width: 36px;
-    height: 36px;
   }
   .stage[data-on] .stage-moon {
     --size: 52px;
-    left: 16px;
     top: calc(100% - var(--rail) + 9px);
-  }
-  [dir="rtl"] .stage[data-on] .stage-moon {
-    left: calc(100% - 16px - 52px);
   }
   .stage-rail,
   .stage[data-on] .stage-rail {
@@ -274,7 +267,7 @@
     justify-content: center;
     align-items: stretch;
     gap: 8px;
-    padding: 0 16px;
+    padding: 0 var(--side);
   }
   .stage-switch {
     justify-content: center;

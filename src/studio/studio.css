@@ -342,7 +342,8 @@
   border: 0;
   background: #2c3777;
   color: #ffffff;
-  font-size: 13px;
+  /* Where most lines have no room for their words, none of them is written out. */
+  font-size: clamp(0px, (var(--line) - 52px) * 99, 13px);
   line-height: 26px;
   text-align: start;
   text-overflow: ellipsis;
@@ -354,7 +355,7 @@
 .time-line {
   container-type: inline-size;
 }
-@container (max-width: 40px) {
+@container (max-width: 18px) {
   .time-line span {
     display: none;
   }
@@ -972,6 +973,26 @@
   font-weight: 600;
 }
 .drop:hover {
+  border-color: var(--ink);
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+}
+.cover {
+  display: grid;
+  grid-template-columns: 96px 1fr;
+  align-items: center;
+  gap: 16px;
+  padding: 0;
+  border: 2px solid var(--edge);
+  background: transparent;
+  text-align: start;
+  font-weight: 600;
+}
+.cover img {
+  width: 96px;
+  height: 96px;
+  object-fit: cover;
+}
+.cover:hover {
   border-color: var(--ink);
   background: color-mix(in srgb, var(--ink) 6%, transparent);
 }

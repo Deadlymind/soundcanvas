@@ -3,7 +3,7 @@
 import { readFileSync } from "node:fs";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import { png, type Sample, samples } from "./samples";
+import { png, type Sample, samples, wav } from "./samples";
 import { overflow, settle, shoot, sizes, watch } from "./site";
 
 /** The first moments of the sample song are made on the device, which takes a while on a busy machine. */
@@ -37,6 +37,39 @@ const seen = (canvas: Locator): Promise<number[]> =>
     return [...(c?.getImageData(0, 0, 12, 8).data ?? [])];
   });
 const apart = (a: readonly number[], b: readonly number[]) => a.reduce((sum, value, i) => sum + Math.abs(value - b[i]), 0) / a.length;
+
+/** Drops files on the page, as from a folder. */
+const drop = (page: Page, files: Sample[]) =>
+  page.evaluate(
+    (list) => {
+      const dataTransfer = new DataTransfer();
+      for (const { name, type, data } of list) dataTransfer.items.add(new File([Uint8Array.from(atob(data), (letter) => letter.charCodeAt(0))], name, { type }));
+      for (const type of ["dragenter", "dragover", "drop"]) document.body.dispatchEvent(new DragEvent(type, { dataTransfer, bubbles: true, cancelable: true }));
+    },
+    files.map(({ name, mimeType, buffer }) => ({ name, type: mimeType, data: buffer.toString("base64") })),
+  );
+
+/** Two seconds of sound with a title, an artist, a cover and timed words inside, as music programs write them. */
+function tagged(name: string): Sample {
+  const number = (value: number) => Buffer.from([value >>> 24, value >>> 16, value >>> 8, value].map((part) => part & 255));
+  const frame = (id: string, ...parts: (string | Buffer)[]) => {
+    const content = Buffer.concat(parts.map((part) => (typeof part === "string" ? Buffer.from(part, "latin1") : part)));
+    return Buffer.concat([Buffer.from(id), number(content.length), Buffer.from([0, 0]), content]);
+  };
+  const cover = png(240, 240, (x, y) => (Math.hypot(x - 120, y - 120) < 70 ? [255, 93, 93, 255] : [30 + x / 3, 20, 70 + y / 4, 255]));
+  const frames = Buffer.concat([
+    frame("TIT2", "\0Kettle at three"),
+    frame("TPE1", "\0The Spouts"),
+    frame("USLT", "\0eng\0[00:00.20]The kettle knows\n[00:01.90]a song"),
+    frame("APIC", "\0image/png\0\x03\0", cover.buffer),
+  ]);
+  const size = [21, 14, 7, 0].map((shift) => (frames.length >> shift) & 127);
+  const tag = Buffer.concat([Buffer.from("ID3\x03\0\0", "latin1"), Buffer.from(size), frames, Buffer.alloc(frames.length % 2)]);
+  const { buffer } = wav(2);
+  const whole = Buffer.concat([buffer, Buffer.from("id3 "), number(tag.length).reverse(), tag]);
+  whole.writeUInt32LE(whole.length - 8, 4);
+  return { name, mimeType: "audio/wav", buffer: whole };
+}
 
 const stage = (page: Page) => page.locator(".view-frame canvas");
 const video = (page: Page) => page.locator(".view");
@@ -301,6 +334,32 @@ test.describe("the editor", () => {
     await expect(button(page, "Choose a picture")).toBeVisible();
   });
 
+  test("takes title, artist, cover and words out of the song file", async ({ page }) => {
+    const problems = watch(page);
+    await page.setViewportSize(sizes.desktop);
+    await openEditor(page);
+    await drop(page, [tagged("track 07.wav")]);
+    await expect(page.locator(".bar-song")).toContainText("track 07.wav", making);
+    await expect(page.getByLabel("Song title")).toHaveValue("Kettle at three");
+    await expect(page.getByLabel("Artist", { exact: true })).toHaveValue("The Spouts");
+    await button(page, "Use its cover").click();
+    await expect(page.locator(".filename")).toHaveText("Kettle at three.png");
+    await button(page, "Remove the picture").click();
+    await expect(button(page, "Use the cover of the song")).toBeVisible();
+    await page.waitForTimeout(400);
+    await shoot(page, "editor-cover");
+    await tab(page, "Words").click();
+    await expect(page.locator(".lines-time")).toHaveText(["0:00.20", "0:01.90"]);
+    // The song is over before the second line is tapped, so that one keeps the time it had.
+    await button(page, "Tap along").click();
+    await page.waitForTimeout(500);
+    await page.keyboard.press("Space");
+    await expect(page.getByText("Every line has its time").first()).toBeVisible();
+    await expect(page.locator(".lines-time").last()).toHaveText("0:01.90");
+    await expect(page.locator(".lines-time").first()).not.toHaveText("0:00.20");
+    expect(problems).toEqual([]);
+  });
+
   test("says what is wrong with a file, and how to go on", async ({ page }) => {
     await openEditor(page);
     const wrong: Sample = { name: "shopping list.mp3", mimeType: "audio/mpeg", buffer: Buffer.from("milk, bread, a new kettle") };
@@ -421,6 +480,14 @@ test.describe("the editor", () => {
     await choose(page, () => button(page, "Open a file with looks").click(), { name: "looks.json", mimeType: "application/json", buffer: file.bytes });
     await expect(button(page, "Late bus")).toBeVisible();
     await expect(page.getByRole("radio", { name: "Letters" })).toBeChecked();
+    // Looks that arrive before the panel with the others was open join them.
+    await page.waitForTimeout(700);
+    await page.goto("/editor/?panel=words");
+    await expect(page.locator(".lines li")).toHaveCount(8);
+    const [look] = JSON.parse(file.bytes.toString("utf8")).looks as { name: string }[];
+    await drop(page, [{ name: "more looks.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify({ ...JSON.parse(file.bytes.toString("utf8")), looks: [{ ...look, name: "Early tram" }] })) }]);
+    await expect(button(page, "Early tram")).toBeVisible();
+    await expect(button(page, "Late bus")).toBeVisible();
   });
 
   for (const format of ["MP4", "WebM"] as const) {
@@ -459,6 +526,14 @@ test.describe("the editor", () => {
       expect(film.sound).toBeLessThan(2.7);
       expect(film.peak, "the drop is loud").toBeGreaterThan(0.4);
       expect(apart(film.pictures[0], film.pictures[1]), "the pictures move").toBeGreaterThan(1);
+      if (format === "MP4") {
+        // The video knows its title, also under another name.
+        await button(page.getByRole("dialog"), "Close").click();
+        await drop(page, [{ name: "clip 4.mp4", mimeType: "video/mp4", buffer: bytes }]);
+        await expect(page.locator(".bar-song")).toContainText("clip 4.mp4", making);
+        await tab(page, "Show").click();
+        await expect(page.getByLabel("Song title")).toHaveValue("After midnight");
+      }
       expect(problems).toEqual([]);
     });
   }

@@ -1,13 +1,14 @@
 // One clock for every canvas on the page. It runs while the song plays, and
 // for a single frame when something else has changed.
 import { player } from "@/sound/player";
+import { Pace } from "./pace";
 
 type Paint = () => void;
 const paints = new Set<Paint>();
 let frame = 0;
 let awakeUntil = 0;
 let last = 0;
-let slow = 0;
+const pace = new Pace();
 
 /** Counts the pictures. Small canvases take turns with it. */
 export let tick = 0;
@@ -17,13 +18,10 @@ export let quality = 1;
 
 function run(now: number): void {
   frame = 0;
+  // Longer gaps come from a page that was hidden.
   if (player.playing && last && now - last < 400) {
-    // A single hiccup does not count, a steady 35 pictures a second or less does.
-    slow = now - last > 28 ? slow + 1 : Math.max(0, slow - 0.5);
-    if (slow > 45 && quality > 0.5) {
-      quality = Math.max(0.5, quality - 0.25);
-      slow = 0;
-    }
+    pace.hear(now - last);
+    quality = pace.quality;
   }
   last = now;
   tick += 1;

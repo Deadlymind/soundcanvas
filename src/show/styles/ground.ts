@@ -1,6 +1,6 @@
 // What lies behind the styles: flat steps of light and slow dust.
 import { mix } from "../colour";
-import { disc, type Frame, hash } from "../frame";
+import { awayFrom, disc, type Frame, hash } from "../frame";
 
 /** Light on the ground, in flat steps like a poster, not as a glow. */
 export function halo({ c, base, ground, main, bass, over }: Frame, x: number, y: number, size = 1): void {
@@ -11,7 +11,8 @@ export function halo({ c, base, ground, main, bass, over }: Frame, x: number, y:
   }
 }
 
-export function dust({ c, w, h, base, t, light, main, levels, ground }: Frame): void {
+export function dust(frame: Frame): void {
+  const { c, w, h, base, t, light, main, levels, ground, quiet } = frame;
   const treble = levels(24);
   const lively = (treble[17] + treble[19] + treble[21]) / 3;
   const count = 150;
@@ -23,8 +24,8 @@ export function dust({ c, w, h, base, t, light, main, levels, ground }: Frame): 
       const depth = 0.3 + 0.7 * hash(i, 3);
       const x = (((hash(i, 1) + t * 0.0045 * depth) % 1) + 1) % 1;
       const y = (((hash(i, 2) - t * 0.007 * depth) % 1) + 1) % 1;
-      const size = base * (0.0011 + 0.0024 * depth * depth) * (1 + 0.6 * lively * hash(i, Math.floor(t * 6)));
-      c.rect(x * w - size / 2, y * h - size / 2, size, size);
+      const size = base * (0.0011 + 0.0024 * depth * depth) * (1 + 0.6 * lively * hash(i, Math.floor(t * 6))) * awayFrom(quiet, x * w, y * h, frame);
+      if (size > 0) c.rect(x * w - size / 2, y * h - size / 2, size, size);
     }
     c.fill();
   }

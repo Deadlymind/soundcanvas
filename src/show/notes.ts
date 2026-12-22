@@ -5,8 +5,8 @@ import { type Analysis, between, cellPace, pace, tones } from "../sound/analyse"
 import { type Heard, sampleArtist, sampleTitle } from "../sound/booth";
 import { Ear } from "../sound/ear";
 import { beat } from "../sound/score";
-import { type Sketch, unpackSketch } from "./city";
-import { sampleTown } from "./sample-town";
+import { type Sketch, unpackLine, unpackSketch } from "./city";
+import { sampleSwing, sampleTown } from "./sample-town";
 
 /** How high each tone usually stands in this song when its window is lit, and when it is dark. In hundredths. */
 const lit = [79, 79, 81, 81, 81, 81, 77, 79, 82, 82, 80, 85, 82, 75, 78, 73, 70, 65, 61, 55, 50, 46, 49, 52];
@@ -50,11 +50,14 @@ class Notes extends Ear {
 
 function analysisOf({ seconds, loud, lit: windows }: Sketch): Analysis {
   const beats = Float32Array.from({ length: Math.round(seconds / beat) }, (_, i) => i * beat);
-  const fine = Float32Array.from({ length: seconds * pace + 1 }, (_, i) => between(loud, cellPace, i / pace));
+  const count = seconds * pace + 1;
+  const fine = Float32Array.from({ length: count }, (_, i) => between(loud, cellPace, i / pace));
+  // Every letter stands for two readings.
+  const outline = unpackLine(sampleSwing);
   return {
     seconds,
     loud: fine,
-    swing: fine.map((value) => value ** 1.5 * 0.86),
+    swing: Float32Array.from({ length: count }, (_, i) => outline[i >> 1] ?? 0),
     beats: { tempo: 60 / beat, times: beats, force: beats.map((time) => between(loud, cellPace, time)) },
     lift: 0,
     cells: Float32Array.from(windows, (on, i) => (on ? lit : dark)[i % tones] / 100),

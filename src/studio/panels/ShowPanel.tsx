@@ -119,7 +119,7 @@ function ColourField({ label, value, onChange }: { label: string; value: string;
         aria-label={t("{name} as a hex value", { name: label })}
         spellCheck={false}
         autoComplete="off"
-        maxLength={7}
+        maxLength={12}
         value={text ?? value}
         onFocus={(event) => event.currentTarget.select()}
         onChange={(event) => {

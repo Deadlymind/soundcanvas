@@ -8,6 +8,9 @@ import type { SungLine } from "./words";
 
 export type Canvas = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
 
+/** A part of the picture, in shares of its width and height. */
+export type Area = { x: number; y: number; wide: number; tall: number };
+
 export type Frame = {
   c: Canvas;
   w: number;
@@ -28,6 +31,8 @@ export type Frame = {
   ink: string;
   /** True when a picture lies behind the show, so the ground must stay clear. */
   over: boolean;
+  /** Where words stand. A speck of dust there would look like a full stop. */
+  quiet: readonly Area[];
   /** Levels of `count` bands from bass to treble, 0 to 1. */
   levels: (count: number, time?: number) => Float32Array;
   bass: number;
@@ -49,6 +54,17 @@ export const ease = (value: number, from = 0, to = 1): number => {
   const x = clamp((value - from) / (to - from));
   return x * x * (3 - 2 * x);
 };
+
+/** 0 inside the quiet areas, 1 well outside of them. */
+export function awayFrom(quiet: readonly Area[], x: number, y: number, { w, h, base }: Pick<Frame, "w" | "h" | "base">): number {
+  let free = 1;
+  for (const area of quiet) {
+    const across = Math.max(area.x * w - x, 0, x - (area.x + area.wide) * w);
+    const down = Math.max(area.y * h - y, 0, y - (area.y + area.tall) * h);
+    free = Math.min(free, ease(Math.hypot(across, down), base * 0.006, base * 0.035));
+  }
+  return free;
+}
 
 /** A number between 0 and 1 that is always the same for the same `n`. */
 export function hash(n: number, salt = 0): number {

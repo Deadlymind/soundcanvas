@@ -2,7 +2,7 @@
 import { sampleId } from "../sound/booth";
 import { songSeconds } from "../sound/score";
 import { firstLook, type Look, lookFrom } from "../show/look";
-import type { Line } from "../show/words";
+import { type Line, longestLine, mostLines } from "../show/words";
 import { type ShapeName, shapeNames } from "../video/formats";
 
 export type Clip = { start: number; end: number; fadeIn: number; fadeOut: number };
@@ -66,9 +66,9 @@ const object = (value: unknown): Record<string, unknown> => (value && typeof val
 
 function linesFrom(value: unknown): Line[] | null {
   if (!Array.isArray(value)) return null;
-  return value.slice(0, 2000).flatMap((entry) => {
+  return value.slice(0, mostLines).flatMap((entry) => {
     const { text: words, at, end, words: moments } = object(entry);
-    const line = text(words, 300);
+    const line = text(words, longestLine);
     if (!line) return [];
     const times = Array.isArray(moments) && moments.every((time) => seconds(time) !== undefined) ? (moments as number[]) : undefined;
     return [{ text: line, at: seconds(at) ?? null, ...(seconds(end) !== undefined ? { end: seconds(end) } : {}), ...(times ? { words: times } : {}) }];

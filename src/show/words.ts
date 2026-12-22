@@ -39,6 +39,9 @@ function secondsOf(text: string): number | null {
   return Number(hours) * 3600 + Number(minutes) * 60 + Number(seconds) + Number(`0.${part}`);
 }
 
+/** Old .lrc files write "01:23:45" and mean hundredths. No song there is an hour long. */
+const lrcSeconds = (text: string): number | null => secondsOf(text.replace(/^(\d{1,3}):(\d{1,2}):(\d{1,3})$/, "$1:$2.$3"));
+
 /** Splits "<00:12.30>After <00:12.90>midnight" into the text and the moments of its words. */
 function taggedWords(text: string): { text: string; words?: number[] } {
   const parts = text.split(/<([\d:.,]+)>/);
@@ -48,7 +51,7 @@ function taggedWords(text: string): { text: string; words?: number[] } {
   let now: number | null = null;
   for (const [i, part] of parts.entries()) {
     if (i % 2) {
-      now = secondsOf(part);
+      now = lrcSeconds(part);
       continue;
     }
     const clean = part.replace(/<[^>]*>/g, "");
@@ -82,7 +85,7 @@ function fromLrc(text: string): Sheet {
     const times: number[] = [];
     let rest = row.trimStart();
     for (let match = /^\[([\d:.,]+)\]\s*/.exec(rest); match; match = /^\[([\d:.,]+)\]\s*/.exec(rest)) {
-      const time = secondsOf(match[1]);
+      const time = lrcSeconds(match[1]);
       if (time !== null) times.push(time);
       rest = rest.slice(match[0].length);
     }
@@ -112,6 +115,8 @@ function fromLrc(text: string): Sheet {
   };
 }
 
+const signs: Record<string, string> = { amp: "&", lt: "<", gt: ">", nbsp: " ", quot: '"', "#39": "'" };
+
 /** SubRip and WebVTT: blocks with a line "from --> to" and the text below it. */
 function fromCaptions(text: string): Sheet {
   const lines: TimedLine[] = [];
@@ -122,24 +127,30 @@ function fromCaptions(text: string): Sheet {
     const [from, to] = rows[at].split("-->").map(secondsOf);
     const { text: words, words: moments } = taggedWords(rows.slice(at + 1).join(" ").replace(/\{\\[^}]*\}/g, ""));
     if (from === null || !words) continue;
-    lines.push({ text: words, at: round(from), ...(to !== null && to > from ? { end: round(to) } : {}), ...(moments ? { words: moments } : {}) });
+    const plain = words.replace(/&(amp|lt|gt|nbsp|quot|#39);/g, (_, sign: string) => signs[sign]).trim();
+    lines.push({ text: plain, at: round(from), ...(to !== null && to > from ? { end: round(to) } : {}), ...(moments ? { words: moments } : {}) });
   }
   return { lines: lines.sort((a, b) => a.at - b.at) };
 }
 
+const fromPlain = (text: string): Sheet => ({
+  lines: text
+    .split(/\r?\n/)
+    .map((row) => row.replace(/\s+/g, " ").trim())
+    // Lyric pages like to mark the parts of a song: "[Chorus]". Nobody sings that.
+    .filter((row) => row && !/^\[[^\]]*\]$/.test(row))
+    .map((row) => ({ text: row, at: null })),
+});
+
+/** No song has more words than this. It keeps a wrong file from filling the page. */
+export const mostLines = 2000;
+export const longestLine = 300;
+
 /** Reads words from any of the usual files, or from plain text with one line for each line. */
 export function readWords(text: string): Sheet {
   const clean = text.replace(/^\ufeff/, "");
-  if (/^\s*\[\d{1,3}:\d{1,2}/m.test(clean)) return fromLrc(clean);
-  if (clean.includes("-->")) return fromCaptions(clean);
-  return {
-    lines: clean
-      .split(/\r?\n/)
-      .map((row) => row.replace(/\s+/g, " ").trim())
-      // Lyric pages like to mark the parts of a song: "[Chorus]". Nobody sings that.
-      .filter((row) => row && !/^\[[^\]]*\]$/.test(row))
-      .map((row) => ({ text: row.slice(0, 300), at: null })),
-  };
+  const sheet = /^\s*\[\d{1,3}:\d{1,2}/m.test(clean) ? fromLrc(clean) : clean.includes("-->") ? fromCaptions(clean) : fromPlain(clean);
+  return { ...sheet, lines: sheet.lines.slice(0, mostLines).map((line) => (line.text.length > longestLine ? { text: line.text.slice(0, longestLine), at: line.at } : line)) };
 }
 
 /** New text for the same song: lines that stay as they are keep their times. */
@@ -251,6 +262,15 @@ export function tap(lines: readonly Line[], { line, word }: Cursor, time: number
   next[line] = { text: now.text, at: words[0], words };
   const done = word + 1 >= units.length;
   return { lines: next, cursor: done ? { line: line + 1, word: 0 } : { line, word: word + 1 } };
+}
+
+/** When the tapping stops early, the lines behind it keep the times they had, as long as those still come later. */
+export function keepLater(tapped: readonly Line[], before: readonly Line[]): Line[] {
+  const last = Math.max(0, ...tapped.map((line) => line.words?.at(-1) ?? line.at ?? 0));
+  return tapped.map((line, i) => {
+    const old = before[i];
+    return line.at === null && old?.text === line.text && old.at !== null && old.at > last ? old : line;
+  });
 }
 
 /** Moves every time by the same amount. */

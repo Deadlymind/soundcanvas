@@ -220,6 +220,11 @@ export function Timeline({ zoomer }: { zoomer: React.Ref<Zoom> }) {
     const all = tapping?.lines ?? lines;
     return all.flatMap((line, i) => (line.at === null ? [] : [{ i, at: line.at }])).sort((a, b) => a.at - b.at);
   }, [lines, tapping]);
+  // Either all lines are written on the pavement or none: a few words here and there would look like a mistake.
+  const roomy = useMemo(() => {
+    const widths = sung.map((line) => line.end - line.at).sort((a, b) => a - b);
+    return { "--line": `${((widths[Math.floor(widths.length / 2)] ?? 0) / seconds) * zoom * 100}cqi` } as React.CSSProperties;
+  }, [sung, seconds, zoom]);
   const move = (index: number, time: number) => (before: Project): Project => ({ ...before, lines: (before.lines ?? lines).map((line, i) => (i === index ? moveLine(line, Math.max(0, Math.min(seconds - 0.1, time))) : line)) });
 
   return (
@@ -254,7 +259,7 @@ export function Timeline({ zoomer }: { zoomer: React.Ref<Zoom> }) {
         />
         {grip("start")}
         {grip("end")}
-        <div className="time-words" data-locale={locale}>
+        <div className="time-words" data-locale={locale} style={roomy}>
           {sung.map((line, k) => {
             const place = places[k];
             if (!place) return null;

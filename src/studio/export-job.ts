@@ -68,7 +68,8 @@ export async function startWork(job: Omit<Job, "signal" | "report">, name: strin
     if (!mine.signal.aborted) publish({ state: "failed", name });
     return undefined;
   } finally {
-    window.removeEventListener("beforeunload", warn);
+    // Another video may have been started in the meantime. It still needs the warning.
+    if (control === mine) window.removeEventListener("beforeunload", warn);
     sleep();
   }
 }

@@ -10,7 +10,7 @@ const questions = [
   ["Why is there no MP4 with AAC sound in my browser?", "Some browsers, mostly on Linux, have no AAC encoder. SoundCanvas then offers WebM first, and an MP4 with Opus sound that some players keep silent about."],
   ["How long may a song be?", "Up to ten minutes and 200 MB. The whole of it can go into the video."],
   ["Where are my files processed?", "On your device, inside this browser tab. There is no server that could receive them, and it works without a connection once it has been opened."],
-  ["Can I use my own words?", "Yes. Paste them and tap along, or open an .lrc, .srt or .vtt file. Files with a time for each word work too."],
+  ["Can I use my own words?", "Yes. Paste them and tap along, or open an .lrc, .srt or .vtt file. Files with a time for each word work too. Words that are stored in the song file come along by themselves."],
   ["The beat is wrong. What can I do?", "Open Beat in the editor and choose half or double time. Songs without a steady beat still move with their tones and loudness."],
   ["May I publish the video?", "The video is yours. For the music you need the rights, as with any other video. The sample song and its words may be used freely."],
 ] as const;

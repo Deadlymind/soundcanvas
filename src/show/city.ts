@@ -62,6 +62,10 @@ export function unpackSketch(text: string): Sketch {
   return { seconds: Number(seconds), loud, lit };
 }
 
+/** A line of readings from 0 to 1, with one letter for each. */
+export const packLine = (values: Iterable<number>): string => Array.from(values, (value) => letters[Math.round(clamp(value) * 63)]).join("");
+export const unpackLine = (text: string): Float32Array => Float32Array.from(text, (letter) => letters.indexOf(letter) / 63);
+
 type House = { x: number; wide: number; tall: number; columns: number; floors: number; windows: Uint8Array; roof: number };
 export type City = { width: number; height: number; houses: House[]; pane: { wide: number; tall: number; gap: number; storey: number } };
 

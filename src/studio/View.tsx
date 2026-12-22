@@ -120,6 +120,7 @@ export function Transport({ frame, children }: { frame: RefObject<HTMLDivElement
         data-tuning={tuning ? "" : undefined}
         onClick={playOrPause}
         aria-label={playing ? t("Pause") : t("Play")}
+        title={tapping ? t("First finish the tapping") : undefined}
         disabled={!song || Boolean(tapping)}
       >
         {playing ? <Pause aria-hidden="true" size={24} fill="currentColor" strokeWidth={0} /> : <Play aria-hidden="true" size={24} fill="currentColor" strokeWidth={0} />}

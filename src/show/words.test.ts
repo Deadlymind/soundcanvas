@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isSpaced, keepTimes, type Line, lineAt, lrcOf, lrcTime, moveLine, readWords, shifted, singingTimes, srtOf, sung, tap, timedOf, unitsOf } from "./words";
+import { isSpaced, keepLater, keepTimes, type Line, lineAt, longestLine, lrcOf, lrcTime, mostLines, moveLine, readWords, shifted, singingTimes, srtOf, sung, tap, timedOf, unitsOf } from "./words";
 import { decodeText } from "./words-file";
 
 describe("reading words", () => {
@@ -21,6 +21,13 @@ describe("reading words", () => {
     expect(readWords("[offset:-250]\n[00:10.00]Late").lines[0].at).toBe(10.25);
   });
 
+  it("takes the third part of a time for hundredths, as old .lrc files do", () => {
+    expect(readWords("[00:12:50]Colon\n[01:02:03]<01:02:03>One <01:02:80>two").lines).toEqual([
+      { text: "Colon", at: 12.5 },
+      { text: "One two", at: 62.03, words: [62.03, 62.8] },
+    ]);
+  });
+
   it("reads the time of every word", () => {
     const [line] = readWords("[00:01.00]<00:01.00>After <00:01.60>mid<00:01.90>night <00:02.40>tea").lines;
     expect(line).toEqual({ text: "After midnight tea", at: 1, words: [1, 1.6, 2.4] });
@@ -36,6 +43,7 @@ describe("reading words", () => {
     ]);
     const vtt = "WEBVTT\n\nNOTE hello\n\nintro\n00:01.000 --> 00:02.500 align:start\nFirst\n";
     expect(readWords(vtt).lines).toEqual([{ text: "First", at: 1, end: 2.5 }]);
+    expect(readWords("WEBVTT\n\n01:00:01.000 --> 01:00:02.000\n<b>Salt</b> &amp; pepper&nbsp;&lt;3 &amp;lt;\n").lines).toEqual([{ text: "Salt & pepper <3 &lt;", at: 3601, end: 3602 }]);
   });
 
   it("takes plain text and leaves out what nobody sings", () => {
@@ -44,6 +52,9 @@ describe("reading words", () => {
       { text: "(softly) again", at: null },
     ]);
     expect(readWords(" \n ").lines).toEqual([]);
+    const book = readWords(`${"x".repeat(999)}\n`.repeat(mostLines + 5)).lines;
+    expect(book).toHaveLength(mostLines);
+    expect(book[0].text).toHaveLength(longestLine);
   });
 
   it("knows the old ways to write text files", () => {
@@ -81,6 +92,12 @@ describe("timing", () => {
     expect(moveLine(line, 3)).toEqual({ text: "One two", at: 3, end: 4, words: [3, 3.5] });
     expect(moveLine({ text: "Three", at: null }, 2)).toEqual({ text: "Three", at: 2 });
     expect(shifted([line, lines[1]], -5)).toEqual([{ text: "One two", at: 0, end: 0, words: [0, 0] }, lines[1]]);
+  });
+  it("keeps the old times behind the place where the tapping stopped", () => {
+    const before: Line[] = [{ text: "One", at: 1 }, { text: "Two", at: 2 }, { text: "Three", at: 3 }, { text: "Four", at: 4 }, { text: "Five", at: null }];
+    const tapped: Line[] = [{ text: "One", at: 1.5 }, { text: "Two", at: 3.2 }, { text: "Three", at: null }, { text: "Four", at: null }, { text: "Five", at: null }];
+    expect(keepLater(tapped, before).map((line) => line.at)).toEqual([1.5, 3.2, null, 4, null]);
+    expect(keepLater([tapped[0], { text: "Other", at: null }], before)[1].at).toBeNull();
   });
   it("keeps the times of lines that stay the same", () => {
     const before: Line[] = [{ text: "La", at: 1 }, { text: "La", at: 2 }, { text: "Old", at: 3 }];

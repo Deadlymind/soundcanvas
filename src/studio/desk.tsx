@@ -21,9 +21,9 @@ import { canvasFonts } from "@/ui/fonts";
 import { tell } from "@/ui/tell";
 import { useLocale } from "@/use-locale";
 import { type ShapeName, shapeNames } from "@/video/formats";
-import { addPicture, bringPicture, bringSong, keepSong, pictureFile, pictureInHand, songFile, songInHand } from "./media";
+import { addPicture, bringPicture, bringSong, coverOf, keepSong, pictureFile, pictureInHand, songFile, songInHand } from "./media";
 import { type Clip, draftName, draftVersion, firstProject, fitClip, pictureKey, type Project, projectFrom, songKey } from "./project";
-import { shelveAll } from "./shelf";
+import { fromShelf, shelveAll } from "./shelf";
 
 export const panelNames = ["show", "words", "beat", "backdrop", "clip"] as const;
 export type PanelName = (typeof panelNames)[number];
@@ -86,15 +86,31 @@ const isStyle = (value: unknown): value is StyleName => styleNames.includes(valu
 const isShape = (value: unknown): value is ShapeName => shapeNames.includes(value as ShapeName);
 const isPanel = (value: unknown): value is PanelName => panelNames.includes(value as PanelName);
 
+/** What a song means for the project: its length, and the words if the file brings some along. */
+type Facts = { id: string; name: string; seconds: number; lines: Line[] };
+const factsOf = ({ id, name, words, analysis: { seconds } }: Song): Facts => ({ id, name, seconds, lines: words ? readWords(words).lines : [] });
+
 /** The project with another song. The look stays, whatever belonged to the old song goes. */
-function withSong(now: Project, { id, name, seconds }: { id: string; name: string; seconds: number }): Project {
+function withSong(now: Project, { id, name, seconds, lines }: Facts): Project {
   const { title: _, artist: __, ...rest } = now;
   // Words that have not been timed yet were probably waiting for this song.
   const waiting = now.lines?.length && now.lines.every((line) => line.at === null);
-  return { ...rest, song: { id, name }, lines: id === sampleId ? null : waiting ? now.lines : [], clip: fitClip({ ...now.clip, start: 0, end: seconds }, seconds), pace: 1 };
+  return { ...rest, song: { id, name }, lines: id === sampleId ? null : waiting ? now.lines : lines, clip: fitClip({ ...now.clip, start: 0, end: seconds }, seconds), pace: 1 };
 }
-const sizeOfSong = ({ id, name, analysis: { seconds } }: Song) => ({ id, name, seconds });
-const withSample = (now: Project): Project => withSong(now, { ...firstProject.song, seconds: songSeconds });
+const withSample = (now: Project): Project => withSong(now, { ...firstProject.song, seconds: songSeconds, lines: [] });
+
+/** What a dropped file is. Everything unknown counts as a song, and the decoder says so if it is none. */
+function kindOf({ name, type }: File): "picture" | "words" | "looks" | "song" {
+  if (/^image\//.test(type) || /\.(jpe?g|png|webp|avif|gif|svg)$/i.test(name)) return "picture";
+  if (/^text\//.test(type) || /\.(lrc|srt|vtt|txt)$/i.test(name)) return "words";
+  return /json$/.test(type) || /\.json$/i.test(name) ? "looks" : "song";
+}
+
+/** Words and looks take a few kilobytes. A book opened by mistake would only block the page. */
+async function textIn(file: File): Promise<ArrayBuffer> {
+  if (file.size > 2_000_000) throw new Issue("This file is larger than {size} MB.", { size: 2 }, "Choose a smaller text file.");
+  return file.arrayBuffer();
+}
 
 export function useDeskState(): Desk {
   const locale = useLocale();
@@ -151,7 +167,7 @@ export function useDeskState(): Desk {
     if (own) keepSong(own);
     const change: Change = (now) => {
       let next = now;
-      if (own && own.id !== now.song.id) next = withSong(next, sizeOfSong(own));
+      if (own && own.id !== now.song.id) next = withSong(next, factsOf(own));
       if (isStyle(style) && style !== next.look.style) next = { ...next, look: { ...next.look, style } };
       if (isShape(shape) && shape !== next.shape) next = { ...next, shape };
       return next;
@@ -282,38 +298,6 @@ export function useDeskState(): Desk {
     if (current) set(current);
   }, [set]);
 
-  const openSong = useCallback(
-    async (file: File) => {
-      turn.current += 1;
-      const mine = turn.current;
-      player.pause();
-      setTapping(null);
-      opening.current = true;
-      try {
-        const next = await songFrom(file, file.name, (part) => {
-          if (turn.current === mine) setBusy({ name: file.name, part });
-        });
-        if (turn.current !== mine) return;
-        keepSong(next);
-        const { lines: before, song: old } = latest.current;
-        opening.current = false;
-        set((project) => withSong(project, sizeOfSong(next)));
-        setBusy(null);
-        const timed = old.id !== next.id && before?.some((line) => line.at !== null);
-        toast.success(t("Opened {name}", { name: next.title || file.name }), {
-          id: "opened",
-          ...(timed ? { description: t("The words belonged to the song before, so they are gone."), action: { label: t("Keep the words"), onClick: () => set((project) => ({ ...project, lines: before })) } } : {}),
-        });
-      } catch (cause) {
-        if (turn.current !== mine) return;
-        opening.current = false;
-        setBusy(null);
-        tell(cause);
-      }
-    },
-    [set],
-  );
-
   const openPicture = useCallback(
     async (file: File) => {
       try {
@@ -327,10 +311,47 @@ export function useDeskState(): Desk {
     [set],
   );
 
+  const openSong = useCallback(
+    async (file: File) => {
+      turn.current += 1;
+      const mine = turn.current;
+      player.pause();
+      setTapping(null);
+      opening.current = true;
+      try {
+        const next = await songFrom(file, file.name, (part) => {
+          if (turn.current === mine) setBusy({ name: file.name, part });
+        });
+        if (turn.current !== mine) return;
+        keepSong(next);
+        opening.current = false;
+        const facts = factsOf(next);
+        const before = latest.current;
+        const after = withSong(before, facts);
+        set((project) => withSong(project, facts));
+        setBusy(null);
+        const cover = before.picture ? undefined : coverOf(next);
+        const useCover = cover ? { action: { label: t("Use its cover"), onClick: () => void openPicture(cover) } } : {};
+        const about = after.lines === facts.lines && facts.lines.length
+          ? { description: facts.lines.some((line) => line.at !== null) ? t("Its words came along, with their times.") : t("Its words came along. Tap along to give them times."), ...useCover }
+          : before.song.id !== next.id && before.lines?.some((line) => line.at !== null)
+            ? { description: t("The words belonged to the song before, so they are gone."), action: { label: t("Keep the words"), onClick: () => set((project) => ({ ...project, lines: before.lines })) } }
+            : useCover;
+        toast.success(t("Opened {name}", { name: next.title || file.name }), { id: "opened", ...about });
+      } catch (cause) {
+        if (turn.current !== mine) return;
+        opening.current = false;
+        setBusy(null);
+        tell(cause);
+      }
+    },
+    [set, openPicture],
+  );
+
   const openWords = useCallback(
     async (file: File) => {
       try {
-        const sheet = readWords(decodeText(await file.arrayBuffer(), locale));
+        const sheet = readWords(decodeText(await textIn(file), locale));
         if (!sheet.lines.length) throw new Issue("There are no words in {name}.", { name: file.name }, "It opens .lrc, .srt, .vtt and plain text.");
         const timed = sheet.lines.some((line) => line.at !== null);
         setTapping(null);
@@ -352,8 +373,9 @@ export function useDeskState(): Desk {
   const openLooks = useCallback(
     async (file: File) => {
       try {
-        const looks = looksFrom(await file.text());
+        const looks = looksFrom(decodeText(await textIn(file), locale));
         if (!looks.length) throw new Issue("There are no looks in {name}.", { name: file.name }, "Choose a file that was saved with SoundCanvas.");
+        await fromShelf();
         const count = shelveAll(looks);
         setLook(looks[0].look);
         setPanel("show");
@@ -362,7 +384,7 @@ export function useDeskState(): Desk {
         tell(cause);
       }
     },
-    [setLook],
+    [setLook, locale],
   );
 
   /** Takes whatever is dropped on the page: a song, its words, a picture, or all of them at once. */
@@ -374,13 +396,9 @@ export function useDeskState(): Desk {
         waiting.current = files;
         return;
       }
-      const of = (test: RegExp, type: RegExp) => files.find((file) => type.test(file.type) || test.test(file.name));
-      const picture = of(/\.(jpe?g|png|webp|avif|gif|svg)$/i, /^image\//);
-      const words = of(/\.(lrc|srt|vtt|txt)$/i, /^text\//);
-      const looks = of(/\.json$/i, /json$/);
-      const sound = files.find((file) => file !== picture && file !== words && file !== looks);
+      const [song, looks, picture, words] = (["song", "looks", "picture", "words"] as const).map((kind) => files.find((file) => kindOf(file) === kind));
       void (async () => {
-        if (sound) await openSong(sound);
+        if (song) await openSong(song);
         if (looks) await openLooks(looks);
         if (picture) await openPicture(picture);
         if (words) await openWords(words);

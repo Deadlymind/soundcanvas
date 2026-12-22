@@ -8,6 +8,7 @@ import { hand } from "@/sound/booth";
 import { player } from "@/sound/player";
 import { cityPaint, drawCity, planCity, sketchOf, unpackSketch } from "@/show/city";
 import { palettes } from "@/show/colour";
+import { type Area, awayFrom } from "@/show/frame";
 import { firstLook, type Look, styleNames } from "@/show/look";
 import { showName } from "@/show/names";
 import { sampleLines } from "@/show/sample-words";
@@ -42,6 +43,7 @@ export function Stage() {
   const { playing } = player;
   const stage = useRef<HTMLElement>(null);
   const spot = useRef({ x: 0.5, y: 0.5 });
+  const quiet = useRef<Area[]>([]);
   const wipe = useRef<Wipe | null>(null);
   const moving = useRef(0);
   const hover = useRef<number | null>(null);
@@ -65,6 +67,12 @@ export function Stage() {
       const wide = box.width > 860;
       spot.current = wide ? { x: rtl() ? 0.27 : 0.73, y: (town.top + 30 - box.top) / 2 / box.height + 0.06 } : { x: 0.5, y: ((words.bottom + town.top + 44) / 2 - box.top) / box.height };
       stage.current?.style.setProperty("--spot", `${spot.current.x * 100}%`);
+      // Every line of the text, so that no star stands in for an apostrophe.
+      const range = document.createRange();
+      quiet.current = [...(stage.current?.querySelectorAll(".headline, .stage-more p") ?? [])].flatMap((text) => {
+        range.selectNodeContents(text);
+        return Array.from(range.getClientRects(), ({ left, top, width, height }) => ({ x: (left - box.left) / box.width, y: (top - box.top) / box.height, wide: width / box.width, tall: height / box.height }));
+      });
       repaint();
     };
     place();
@@ -80,15 +88,14 @@ export function Stage() {
     const paint = (index: number) => {
       const look = looks[showAt(index)];
       // The letters sing. In front of a headline there is no room for more words.
-      drawShow(c, w, h, sceneOf(heardNow(), look, { fonts: canvasFonts(), middle: spot.current, bare: true, lines: look.style === "letters" ? lines : [] }), at);
+      drawShow(c, w, h, sceneOf(heardNow(), look, { fonts: canvasFonts(), middle: spot.current, quiet: quiet.current, bare: true, lines: look.style === "letters" ? lines : [] }), at);
     };
     const { current } = wipe;
     if (!on && !current) {
       // Before the show there is only the sky.
-      const base = Math.min(w, h);
       c.fillStyle = ground;
       c.fillRect(0, 0, w, h);
-      drawStars(c, w, h, base);
+      drawStars(c, w, h, quiet.current);
       return;
     }
     if (!current?.part) {
@@ -101,7 +108,7 @@ export function Stage() {
     else {
       c.fillStyle = ground;
       c.fillRect(0, 0, w, h);
-      drawStars(c, w, h, Math.min(w, h));
+      drawStars(c, w, h, quiet.current);
     }
     c.save();
     c.beginPath();
@@ -321,11 +328,12 @@ export function Stage() {
 }
 
 /** A few stars for the resting sky. */
-function drawStars(c: CanvasRenderingContext2D, w: number, h: number, base: number): void {
+function drawStars(c: CanvasRenderingContext2D, w: number, h: number, quiet: readonly Area[]): void {
+  const base = Math.min(w, h);
   for (let i = 0; i < 90; i += 1) {
     const x = (i * 0.61803398875 + 0.13) % 1;
     const y = ((i * 0.7548776662) % 1) ** 1.3 * 0.72;
-    const size = base * (0.0013 + 0.0022 * ((i * 0.37) % 1));
+    const size = base * (0.0013 + 0.0022 * ((i * 0.37) % 1)) * awayFrom(quiet, x * w, y * h, { w, h, base });
     c.fillStyle = i % 4 ? "#4a5a92" : "#8d8a6a";
     c.fillRect(x * w, y * h, size, size);
   }

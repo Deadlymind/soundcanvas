@@ -6,28 +6,38 @@ import { type Look, lookFrom, type NamedLook, sameLook } from "@/show/look";
 import { looksKey } from "./project";
 
 let looks: readonly NamedLook[] = [];
-let asked = false;
 const none: readonly NamedLook[] = [];
 const listeners = new Set<() => void>();
 
-function publish(next: readonly NamedLook[], store = true): void {
+function show(next: readonly NamedLook[]): void {
   looks = next;
   for (const listener of listeners) listener();
-  // Where nothing can be stored, the looks last as long as the visit.
-  if (store) void writeKey(looksKey, next).catch(() => undefined);
+}
+
+let reading: Promise<void> | undefined;
+/** Brings the looks of earlier visits, once. */
+export function fromShelf(): Promise<void> {
+  reading ??= readKey<unknown>(looksKey)
+    .then((stored) => {
+      if (!Array.isArray(stored)) return;
+      show([...stored.flatMap((entry: { name?: unknown; look?: unknown } | null) => (entry && typeof entry.name === "string" ? [{ name: entry.name, look: lookFrom(entry.look) }] : [])), ...looks]);
+    })
+    .catch(() => undefined);
+  return reading;
+}
+
+/** Shows the change at once. It is only written after the old looks have been read, so none of them gets lost. */
+function publish(next: readonly NamedLook[]): void {
+  show(next);
+  void fromShelf()
+    .then(() => writeKey(looksKey, looks))
+    // Where nothing can be stored, the looks last as long as the visit.
+    .catch(() => undefined);
 }
 
 export function useShelf(): readonly NamedLook[] {
   useEffect(() => {
-    if (asked) return;
-    asked = true;
-    readKey<unknown>(looksKey)
-      .then((stored) => {
-        if (!Array.isArray(stored)) return;
-        const known = stored.flatMap((entry: { name?: unknown; look?: unknown } | null) => (entry && typeof entry.name === "string" ? [{ name: entry.name, look: lookFrom(entry.look) }] : []));
-        publish([...known, ...looks], false);
-      })
-      .catch(() => undefined);
+    void fromShelf();
   }, []);
   return useSyncExternalStore(
     (listener) => {
@@ -70,5 +80,5 @@ export function unshelve(name: string): () => void {
 
 /** After the saved work has been cleared, nothing is left on the shelf. */
 export function clearShelf(): void {
-  publish([], false);
+  show([]);
 }

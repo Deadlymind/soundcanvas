@@ -2,7 +2,7 @@
 // them, so an undo step costs nothing and can still bring an old song back.
 import { type Song, songFrom } from "@/sound/booth";
 import { Issue } from "@/sound/issue";
-import { readKey } from "@/kit";
+import { fileName, readKey } from "@/kit";
 import { readPicture } from "@/show/backdrop";
 import type { Picture } from "@/show/show";
 import { pictureKey, songKey } from "./project";
@@ -22,6 +22,10 @@ export function keepSong(song: Song): void {
   if (at >= 0) songs.splice(at, 1);
   songs.unshift(song);
   songs.length = Math.min(songs.length, 2);
+}
+/** The cover that came with the song, as a file like any other picture. */
+export function coverOf({ cover, title }: Song): File | undefined {
+  return cover && new File([cover], fileName(title, cover.type === "image/jpeg" ? "jpg" : cover.type.slice(6), "cover"), { type: cover.type });
 }
 export const songInHand = (id: string): Song | undefined => songs.find((song) => song.id === id);
 export const songFile = (id: string): StoredFile | undefined => songFiles.get(id);

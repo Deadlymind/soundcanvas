@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { sketchOf, unpackSketch } from "../show/city";
+import { sketchOf, unpackLine, unpackSketch } from "../show/city";
 import { sampleNotes } from "../show/notes";
-import { sampleTown } from "../show/sample-town";
+import { sampleSwing, sampleTown } from "../show/sample-town";
 import { sampleLines } from "../show/sample-words";
 import { goodMoment, sampleMoment } from "../show/scene";
 import { analyse } from "./analyse";
@@ -48,6 +48,11 @@ describe("the sample song", () => {
     let other = 0;
     for (const [i, lit] of now.lit.entries()) if (lit !== kept.lit[i]) other += 1;
     expect(other / now.lit.length).toBeLessThan(0.01);
+    const outline = unpackLine(sampleSwing);
+    expect(outline.length).toBe(Math.ceil(analysis.swing.length / 2));
+    let off = 0;
+    for (const [i, value] of outline.entries()) off = Math.max(off, Math.abs(value - Math.max(analysis.swing[i * 2], analysis.swing[i * 2 + 1] ?? 0)));
+    expect(off).toBeLessThan(0.03);
   });
 
   it("is close to the notes that stand in for it at first", () => {

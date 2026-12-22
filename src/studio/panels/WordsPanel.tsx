@@ -9,6 +9,7 @@ import { keepTimes, type Line, moveLine, readWords, shifted, unitsOf } from "@/s
 import { pickFile, wordKinds } from "@/ui/pick-file";
 import { onFrame } from "@/ui/ticker";
 import { exactClock } from "@/ui/time";
+import { usePlayer } from "@/ui/use-player";
 import { useLocale } from "@/use-locale";
 import { useDesk } from "../desk";
 import { saveWords } from "../extras";
@@ -194,8 +195,16 @@ function Times({ write }: { write: () => void }) {
 export function TapPad() {
   useLocale();
   const desk = useDesk();
-  const { tapping, setTapping } = desk;
+  const { tapping, setTapping, clip } = desk;
+  const { playing } = usePlayer();
   const pad = useRef<HTMLButtonElement>(null);
+  const begun = useRef(false);
+  // When the song is over, there is nothing left to tap to. What has been tapped counts.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs when the song stops, with whatever is there then
+  useEffect(() => {
+    if (playing) begun.current = true;
+    else if (begun.current && tapping?.cursor.line && player.time >= clip.end - 0.05) finish(desk);
+  }, [playing]);
   useEffect(() => {
     pad.current?.focus({ preventScroll: true });
     // On a phone the whole pad has to be under the thumb.

@@ -2,7 +2,7 @@
 import { Captions, Drum, FolderOpen, Image, Redo2, Scissors, SlidersHorizontal, Undo2, ZoomIn, ZoomOut } from "lucide-react";
 import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { t } from "@/i18n";
-import { useCommands, useIntake } from "@/kit";
+import { toast, useCommands, useIntake } from "@/kit";
 import { player } from "@/sound/player";
 import { styleNames } from "@/show/look";
 import { showName } from "@/show/names";
@@ -60,7 +60,8 @@ export function Studio() {
     { id: "undo", title: t("Undo"), group: t("Edit"), keys: "mod+z", run: undo, when: canUndo && !tapping },
     { id: "redo", title: t("Redo"), group: t("Edit"), keys: ["mod+shift+z", "mod+y"], run: redo, when: canRedo && !tapping },
     { id: "open", title: t("Open a song"), group: t("File"), keys: "mod+o", also: "music audio mp3", run: choose },
-    { id: "export", title: t("Export video"), group: t("File"), keys: "mod+s", also: "save mp4 webm download", run: () => setExporting(true) },
+    // The keys stay taken while words are tapped, or the browser would save the page.
+    { id: "export", title: t("Export video"), group: t("File"), keys: "mod+s", also: "save mp4 webm download", run: () => (tapping ? toast.info(t("First finish the tapping"), { id: "tapping" }) : setExporting(true)) },
     { id: "png", title: t("Save this picture"), group: t("File"), also: "png image", run: () => void savePicture(desk), when: ready },
     { id: "wav", title: t("Save the sound as WAV"), group: t("File"), run: () => saveSound(desk), when: ready },
     { id: "picture", title: t("Choose a picture"), group: t("File"), also: "background photo cover", run: () => pickFile(pictureKinds, (file) => void desk.openPicture(file)) },

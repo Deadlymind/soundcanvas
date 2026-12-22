@@ -442,7 +442,7 @@ header.top .top-sheet a {
     --top: 56px;
   }
   .top {
-    padding-inline: 14px 8px;
+    padding-inline: var(--side) 8px;
     gap: 0;
   }
   .brand {
@@ -465,6 +465,13 @@ header.top .top-sheet a {
   }
   .foot p {
     flex-basis: 100%;
+  }
+}
+/* The smallest phones have room for the sign only. Its name stays there for screen readers. */
+@media (max-width: 359px) {
+  .brand {
+    gap: 0;
+    font-size: 0;
   }
 }
 @media (prefers-reduced-motion: reduce) {

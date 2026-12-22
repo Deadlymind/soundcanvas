@@ -3,7 +3,7 @@ import type { Analysis } from "../sound/analyse";
 import { type Beats, beatBefore } from "../sound/beat";
 import type { Ear } from "../sound/ear";
 import { clear, inkOn } from "./colour";
-import { type Canvas, clamp, type Frame } from "./frame";
+import { type Area, type Canvas, clamp, type Frame } from "./frame";
 import type { Look, StyleName } from "./look";
 import { credits, type Overlay, singAlong } from "./overlay";
 import { columns } from "./styles/columns";
@@ -37,6 +37,8 @@ export type Scene = {
   middle?: { x: number; y: number };
   /** Leaves out the title and the words in front of the show. */
   bare?: boolean;
+  /** Where the page itself writes on the picture. */
+  quiet?: readonly Area[];
 };
 
 const silent: Beats = { tempo: 0, times: new Float32Array(0), force: new Float32Array(0) };
@@ -101,6 +103,7 @@ export function drawShow(c: Canvas, w: number, h: number, scene: Scene, t: numbe
     light,
     ink,
     over: Boolean(picture),
+    quiet: scene.quiet ?? [],
     levels: (count, time = t) => ear.levels(time, count, gain),
     bass: clamp(ear.bass(t) * gain),
     wave: (seconds, count, side) => ear.wave(t, seconds, count, side),

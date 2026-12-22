@@ -10,6 +10,7 @@ SoundCanvas gives a song a light show and saves it as a video with sound. It run
 
 - **Eight shows.** Orbit, Fireworks, Terrain, Letters, Columns, Record, Mirage and Scope each listen to the song in their own way. Their thumbnails move with the music, so you choose with your eyes.
 - **Words in time.** Paste the lyrics and tap along, once for a line or once for a word. Or open an `.lrc`, `.srt` or `.vtt` file. The words sing along, fill the picture one line at a time, or roll like credits, in the video too.
+- **What the file knows.** Title, artist, cover and words are read from the tags of MP3, M4A, FLAC, Ogg and WAV files.
 - **The beat.** It is found by listening and can drive a flash, a zoom or both, as strongly as you set it. Flashes never come more than twice a second.
 - **Your own look.** Six palettes or four colours of your own, sensitivity, detail, title and artist, and a picture behind the show with dimming and blur. A look can be kept, and shared as a file.
 - **Any part of the song.** Drag the ends of the clip, type exact times, or take the best 15 or 30 seconds. Both ends can fade.
@@ -33,7 +34,7 @@ Next.js with a static export, React and strict TypeScript. There is no audio, vi
 - **The video is not a screen recording** (`src/video`). WebCodecs packs picture after picture as fast as the device can draw them, and two small writers put them into MP4 and WebM files. A browser without WebCodecs records in real time instead.
 - **The town is a spectrogram** (`src/show/city.ts`). Every house is a stretch of time, as tall as the song is loud there. Every window is a tone, lit when it stands out: bass on the ground floor, treble under the roof.
 - **The beat** (`src/sound/beat.ts`) comes from onsets, the distance at which they repeat, and dynamic programming that finds the steadiest chain through them.
-- **The sample song is a score, not a file** (`src/sound/score.ts`, `song.ts`). Drums, bass, pads, plucks and a small formant voice are computed in a worker during the first seconds of a visit. Until then the pictures are drawn from its notes, which take two kilobytes.
+- **The sample song is a score, not a file** (`src/sound/score.ts`, `song.ts`). Drums, bass, pads, plucks and a small formant voice are computed in a worker during the first seconds of a visit. Until then the pictures are drawn from its notes, which take four kilobytes.
 
 | Folder | What is in it |
 | --- | --- |
