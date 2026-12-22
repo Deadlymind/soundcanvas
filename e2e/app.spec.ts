@@ -275,6 +275,13 @@ test.describe("the first page", () => {
       await button(page, "Next show").click();
       await page.waitForTimeout(1300);
       await shoot(page, `home-${width}`);
+      if (width === 1920 || width === 844) {
+        for (const part of ["anatomy", "sing", "house"]) {
+          await page.locator(`.${part}`).evaluate((section) => section.scrollIntoView({ block: "start", behavior: "instant" }));
+          await page.waitForTimeout(350);
+          await shoot(page, `home-${width}-${part}`);
+        }
+      }
       await page.goto("/editor/");
       await expect(page.locator(".transport-play[data-tuning]")).toHaveCount(0, making);
       await settle(page);

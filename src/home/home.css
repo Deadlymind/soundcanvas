@@ -179,6 +179,10 @@
 .stage-more .button {
   pointer-events: auto;
 }
+/* On a low screen the button stands in front of the houses, and no window may shine through it. */
+.stage-more .button:not(:hover) {
+  background: var(--night);
+}
 .stage-time {
   position: absolute;
   z-index: 4;
@@ -353,7 +357,7 @@
     content: "";
     position: absolute;
     inset: 0;
-    background: linear-gradient(to right, rgb(11 18 56 / 0.88) 54%, rgb(11 18 56 / 0) 78%);
+    background: linear-gradient(to right, rgb(11 18 56 / 0.88) 64%, rgb(11 18 56 / 0) 84%);
     transition: opacity 0.25s;
   }
   .stage[data-playing] .stage-shade::after {

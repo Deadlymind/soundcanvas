@@ -22,9 +22,13 @@ import { TapPad, WordsPanel } from "./panels/WordsPanel";
 import { fitClip } from "./project";
 import { Shows } from "./Shows";
 import { startTapping, tapNow } from "./tapping";
-import { Timeline, type Zoom } from "./Timeline";
+import { Timeline } from "./Timeline";
+import type { Zoom } from "./use-street";
 import { playOrPause, Transport, View } from "./View";
 import "./studio.css";
+import "./panels.css";
+import "./export.css";
+import "./small.css";
 
 const everything = [songKinds, wordKinds, pictureKinds, lookKinds].join(",");
 

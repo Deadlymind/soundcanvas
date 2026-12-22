@@ -1,39 +1,20 @@
 "use client";
 // The whole song as a street at night. The lit part goes into the video. Its
 // ends are dragged, and the words lie on the pavement, where they can be moved.
-import { type KeyboardEvent, type PointerEvent, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
+import { type KeyboardEvent, type PointerEvent, useMemo, useRef } from "react";
 import { t } from "@/i18n";
-import { cellPace, tones } from "@/sound/analyse";
 import { player } from "@/sound/player";
-import { type City, cityPaint, drawCity, planCity, type Sketch, sketchOf, unpackSketch } from "@/show/city";
-import { mix, palettes } from "@/show/colour";
+import { type City, planCity, sketchOf, unpackSketch } from "@/show/city";
 import { sampleTown } from "@/show/sample-town";
-import { setFont } from "@/show/type";
 import { moveLine } from "@/show/words";
-import { canvasFonts } from "@/ui/fonts";
-import { onFrame, repaint } from "@/ui/ticker";
-import { clock, exactClock, fineClock } from "@/ui/time";
+import { repaint } from "@/ui/ticker";
+import { clock, exactClock } from "@/ui/time";
 import { unseen, useCanvas } from "@/ui/use-canvas";
 import { useLocale } from "@/use-locale";
 import { useDesk } from "./desk";
 import { fitClip, type Project } from "./project";
-
-const [, main, second, light] = palettes.Midnight;
-const ground = "#070c27";
-const paint = cityPaint(ground, main, second, light);
-/** Heights in CSS pixels: the times above the street, and the pavement with the beats below it. */
-const above = 20;
-const below = 10;
-
-/** The street of a song that has not been heard yet: no light, and no house that stands out. */
-const dark: Sketch = { seconds: 1, loud: new Float32Array(cellPace), lit: new Uint8Array(cellPace * tones) };
-
-export type Zoom = { by: (factor: number) => void };
-
-/** A round number of seconds between two marks that leaves room for the writing. */
-export function markEvery(pixelsPerSecond: number, room = 58): number {
-  return [0.1, 0.2, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300].find((step) => step * pixelsPerSecond >= room) ?? 600;
-}
+import { above, below, dark, drawLamp, drawStreet } from "./street";
+import { useStreet, type Zoom } from "./use-street";
 
 export function Timeline({ zoomer }: { zoomer: React.Ref<Zoom> }) {
   const locale = useLocale();
@@ -42,13 +23,7 @@ export function Timeline({ zoomer }: { zoomer: React.Ref<Zoom> }) {
   const seek = useRef<HTMLInputElement>(null);
   const layer = useRef<{ canvas: HTMLCanvasElement; made: readonly unknown[] } | null>(null);
   const plan = useRef<{ city: City; made: readonly unknown[] } | null>(null);
-  const looked = useRef(0);
-  /** Where the pointer holds the lamp: 0 to 1 of the part that can be seen. */
-  const held = useRef<number | null>(null);
-  const pulled = useRef(0);
-  /** A handle or a line is being dragged. */
-  const dragging = useRef(false);
-  const [zoom, setZoom] = useState(1);
+  const { zoom, hold, look, dragging } = useStreet(scroller, seek, seconds, zoomer);
   const sketch = useMemo(() => (song ? sketchOf(song.analysis) : heard ? unpackSketch(sampleTown) : dark), [song, heard]);
 
   const canvas = useCanvas(
@@ -68,125 +43,15 @@ export function Timeline({ zoomer }: { zoomer: React.Ref<Zoom> }) {
         const s = sheet.getContext("2d");
         if (!s) return;
         s.scale(scale, scale);
-        street(s, city, { left, view: w / scale, width, tall, seconds, clip, times: beats?.times ?? new Float32Array(0) });
+        drawStreet(s, city, { left, view: w / scale, width, tall, seconds, clip, times: beats?.times ?? new Float32Array(0) });
         layer.current = { canvas: sheet, made: wanted };
       }
       c.clearRect(0, 0, w, h);
       c.drawImage(layer.current.canvas, 0, 0);
-      // The lamp that walks down the street.
-      const x = ((player.time / seconds) * width - left) * scale;
-      c.fillStyle = light;
-      c.fillRect(x - scale, above * 0.55 * scale, 2 * scale, h - above * 0.55 * scale);
-      c.beginPath();
-      c.arc(x, above * 0.55 * scale, 5 * scale, 0, Math.PI * 2);
-      c.fill();
+      drawLamp(c, ((player.time / seconds) * width - left) * scale, h, scale);
     },
     { steady: true },
   );
-
-  useEffect(() => {
-    let last = -1;
-    return onFrame(() => {
-      const at = Math.round(player.time * 20) / 20;
-      const input = seek.current;
-      const moved = at !== last;
-      if (input && moved) {
-        input.value = String(at);
-        input.setAttribute("aria-valuetext", fineClock(at));
-      }
-      last = at;
-      const area = scroller.current;
-      if (!area || dragging.current || area.scrollWidth <= area.clientWidth + 1) return;
-      if (held.current !== null) {
-        pull(area, held.current);
-        return;
-      }
-      // The street follows the lamp, but not while somebody looks around in it.
-      const looking = performance.now() - looked.current;
-      if (player.playing ? looking < 2500 : !moved || looking < 400) return;
-      const x = (player.time / seconds) * area.scrollWidth;
-      if (x < area.scrollLeft || x > area.scrollLeft + area.clientWidth * 0.92) area.scrollLeft = x - area.clientWidth * 0.12;
-    });
-
-    /** A lamp that is held at the edge pulls the street along, the faster the further out. */
-    function pull(area: HTMLElement, place: number): void {
-      const edge = 0.08;
-      const out = place > 1 - edge ? place - 1 + edge : place < edge ? place - edge : 0;
-      const before = area.scrollLeft;
-      if (!out || (out < 0 ? before <= 0 : before >= area.scrollWidth - area.clientWidth - 1)) return;
-      repaint();
-      const now = performance.now();
-      if (now < pulled.current) return;
-      area.scrollLeft += Math.max(-2.5, Math.min(2.5, out / edge)) * Math.min(50, now - pulled.current) * 0.0006 * area.clientWidth;
-      // Less than a pixel is not lost: it waits for the next picture.
-      if (area.scrollLeft === before) return;
-      pulled.current = now;
-      player.seek(Math.max(0, Math.min(seconds, ((area.scrollLeft + place * area.clientWidth) / area.scrollWidth) * seconds)));
-    }
-  }, [seconds]);
-
-  const hold = (event: PointerEvent<HTMLInputElement>) => {
-    if (event.button !== 0) return;
-    const { pointerId } = event;
-    const follow = (now: { pointerId: number; clientX: number }) => {
-      const box = scroller.current?.getBoundingClientRect();
-      if (now.pointerId !== pointerId || !box) return;
-      held.current = (now.clientX - box.left) / box.width;
-      repaint();
-    };
-    const drop = (now: globalThis.PointerEvent) => {
-      if (now.pointerId !== pointerId) return;
-      held.current = null;
-      looked.current = performance.now();
-      window.removeEventListener("pointermove", follow);
-      window.removeEventListener("pointerup", drop);
-      window.removeEventListener("pointercancel", drop);
-    };
-    // A click near the edge is only a click.
-    pulled.current = performance.now() + 300;
-    follow(event);
-    window.addEventListener("pointermove", follow);
-    window.addEventListener("pointerup", drop);
-    window.addEventListener("pointercancel", drop);
-  };
-
-  /** Zooms, and keeps the moment under `anchor` (0 to 1 of the visible part) where it is. */
-  const goTo = useRef<number | null>(null);
-  const rescale = (factor: number, anchor?: number) => {
-    const area = scroller.current;
-    if (!area) return;
-    const most = Math.max(1, (seconds * 140) / area.clientWidth);
-    const next = Math.max(1, Math.min(most, zoom * factor));
-    const lamp = ((player.time / seconds) * area.scrollWidth - area.scrollLeft) / area.clientWidth;
-    const at = anchor ?? (lamp >= 0 && lamp <= 1 ? lamp : 0.5);
-    goTo.current = ((area.scrollLeft + at * area.clientWidth) / area.scrollWidth) * area.clientWidth * next - at * area.clientWidth;
-    looked.current = performance.now();
-    setZoom(next);
-  };
-  useImperativeHandle(zoomer, () => ({ by: rescale }));
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the place to scroll to only makes sense after the new width is there
-  useEffect(() => {
-    if (goTo.current !== null && scroller.current) scroller.current.scrollLeft = goTo.current;
-    goTo.current = null;
-    repaint();
-  }, [zoom]);
-  const wheel = useRef(rescale);
-  useEffect(() => {
-    wheel.current = rescale;
-  });
-  useEffect(() => {
-    const area = scroller.current;
-    if (!area) return;
-    const roll = (event: WheelEvent) => {
-      looked.current = performance.now();
-      if (!event.ctrlKey && !event.metaKey) return;
-      event.preventDefault();
-      const box = area.getBoundingClientRect();
-      wheel.current(Math.exp(-event.deltaY * 0.0035), (event.clientX - box.left) / box.width);
-    };
-    area.addEventListener("wheel", roll, { passive: false });
-    return () => area.removeEventListener("wheel", roll);
-  }, []);
 
   /** Close to a beat, a handle lands on it. Alt lets it stand anywhere. */
   const land = (time: number, free: boolean): number => {
@@ -291,9 +156,7 @@ export function Timeline({ zoomer }: { zoomer: React.Ref<Zoom> }) {
       dir="ltr"
       ref={scroller}
       onScroll={() => repaint()}
-      onPointerDown={() => {
-        looked.current = performance.now();
-      }}
+      onPointerDown={look}
     >
       <div className="time-inside" style={{ width: `${zoom * 100}%` }}>
         <canvas ref={canvas} {...unseen} />
@@ -363,51 +226,4 @@ export function Timeline({ zoomer }: { zoomer: React.Ref<Zoom> }) {
       </div>
     </div>
   );
-}
-
-type Street = { left: number; view: number; width: number; tall: number; seconds: number; clip: { start: number; end: number }; times: Float32Array };
-
-/** The part of the street that can be seen, with the times above it and the beats below. */
-function street(c: CanvasRenderingContext2D, city: City, { left, view, width, tall, seconds, clip, times }: Street): void {
-  const each = width / seconds;
-  c.fillStyle = ground;
-  c.fillRect(0, 0, view, tall);
-  const from = clip.start * each - left;
-  const to = clip.end * each - left;
-  // The sky over the clip is a little lighter.
-  c.fillStyle = "#101a4d";
-  c.fillRect(Math.max(0, from), above, Math.min(view, to) - Math.max(0, from), tall - above);
-  const [a, b] = [left / width - 0.02, (left + view) / width + 0.02].map((part) => part * city.houses.length);
-  const near: City = { ...city, houses: city.houses.slice(Math.max(0, Math.floor(a)), Math.ceil(b)) };
-  drawCity(c, near, paint, { x: -left, floor: tall - below, done: clip.end / seconds, from: clip.start / seconds, backs: false });
-  c.fillStyle = "#0b1238";
-  c.fillRect(0, tall - below, view, below);
-
-  // The times.
-  const step = markEvery(each);
-  setFont(c, 500, 12, canvasFonts().text);
-  c.textAlign = "left";
-  c.textBaseline = "middle";
-  for (let i = Math.max(0, Math.floor(left / each / step)); i * step <= seconds; i += 1) {
-    const x = i * step * each - left;
-    if (x > view) break;
-    c.fillStyle = "#5f6ca6";
-    c.fillRect(x, 3, 1, above - 6);
-    c.fillStyle = "#aab4de";
-    const text = step < 1 ? fineClock(i * step) : clock(i * step);
-    if (x + c.measureText(text).width + 6 < view) c.fillText(text, x + 5, above / 2 + 0.5);
-  }
-
-  // The beats, or every fourth or sixteenth where they would touch.
-  const gap = times.length > 1 ? ((times[times.length - 1] - times[0]) / (times.length - 1)) * each : 0;
-  const every = [1, 2, 4, 8, 16, 32].find((count) => count * gap >= 5) ?? 64;
-  for (let i = 0; i < times.length; i += every) {
-    const x = times[i] * each - left;
-    if (x < -4 || x > view + 4) continue;
-    const inside = times[i] >= clip.start - 0.01 && times[i] <= clip.end + 0.01;
-    c.fillStyle = inside ? second : mix("#0b1238", second, 0.35);
-    c.beginPath();
-    c.arc(x, tall - below / 2, 1.8, 0, Math.PI * 2);
-    c.fill();
-  }
 }
