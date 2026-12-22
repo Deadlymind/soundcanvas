@@ -7,7 +7,7 @@ import { exactClock, readClock } from "@/ui/time";
 const shown = (value: number, step: number) => String(Number(value.toFixed(step < 0.1 ? 2 : step < 1 ? 1 : 0)));
 
 /** A field for a number. What is typed counts when it is a number in range, and is put right on leaving. */
-export function NumberField({ id, label, value, min, max, step = 1, unit, onChange, disabled = false }: { id?: string; label?: string; value: number; min: number; max: number; step?: number; unit?: string; onChange: (value: number) => void; disabled?: boolean }) {
+function NumberField({ id, label, value, min, max, step = 1, unit, onChange, disabled = false }: { id?: string; label?: string; value: number; min: number; max: number; step?: number; unit?: string; onChange: (value: number) => void; disabled?: boolean }) {
   const [text, setText] = useState<string | null>(null);
   // A value from elsewhere, such as undo, replaces what is typed.
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs when the value changes, whatever the field shows

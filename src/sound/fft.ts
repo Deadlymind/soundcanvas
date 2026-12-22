@@ -11,7 +11,7 @@ export type Fft = {
 const made = new Map<number, Fft>();
 
 /** `size` has to be a power of two. */
-export function fftOf(size: number): Fft {
+function fftOf(size: number): Fft {
   const known = made.get(size);
   if (known) return known;
   const half = size / 2;

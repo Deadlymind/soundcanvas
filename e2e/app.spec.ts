@@ -828,28 +828,34 @@ test("says so when a page fails, and tries again", async ({ page }) => {
   // Nothing can be drawn on this page until somebody mends it.
   await page.addInitScript(() => {
     const Real = window.ResizeObserver;
-    let broken = true;
-    Object.assign(window, {
-      mend: () => {
-        broken = false;
-      },
-    });
+    const stage = { broken: true, failures: 0 };
+    Object.assign(window, { stage });
     window.ResizeObserver = class extends Real {
       constructor(act: ResizeObserverCallback) {
-        if (broken) throw new Error("No light on this stage");
+        if (stage.broken) {
+          stage.failures += 1;
+          throw new Error("No light on this stage");
+        }
         super(act);
       }
     };
   });
+  type Dark = { stage: { broken: boolean; failures: number } };
+  const failures = () => page.evaluate(() => (window as unknown as Dark).stage.failures);
   await page.setViewportSize(sizes.desktop);
   await page.goto("/guide/");
   const title = page.getByRole("heading", { level: 1 });
   await expect(title).toHaveText("The lights went out");
   expect(await serious(page)).toEqual([]);
   await onBothSizes(page, "page-failed");
+  // The old page stays until the new one is there, so only the failures tell that it was tried again.
+  const before = await failures();
   await button(page, "Try again").click();
+  await expect.poll(failures).toBeGreaterThan(before);
   await expect(title, "still broken").toHaveText("The lights went out");
-  await page.evaluate(() => (window as unknown as { mend: () => void }).mend());
+  await page.evaluate(() => {
+    (window as unknown as Dark).stage.broken = false;
+  });
   await button(page, "Try again").click();
   await expect(title).toHaveText("How it works");
   await expect(page.locator(".bill canvas").first()).toBeAttached();

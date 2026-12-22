@@ -13,7 +13,7 @@ export type Beats = {
 };
 
 /** Removes the slow swell from the onsets and brings them to a common scale. */
-export function levelled(flux: Float32Array, pace: number): Float32Array {
+function levelled(flux: Float32Array, pace: number): Float32Array {
   const reach = Math.round(pace * 0.4);
   const sums = new Float64Array(flux.length + 1);
   for (let i = 0; i < flux.length; i += 1) sums[i + 1] = sums[i] + flux[i];
@@ -31,7 +31,7 @@ export function levelled(flux: Float32Array, pace: number): Float32Array {
 }
 
 /** The tempo the onsets repeat at, between 60 and 200 beats a minute. 0 when nothing repeats. */
-export function tempoOf(onsets: Float32Array, pace: number): number {
+function tempoOf(onsets: Float32Array, pace: number): number {
   const longest = Math.min(onsets.length - 1, Math.round(pace * 2.05));
   if (longest < pace) return 0;
   const alike = new Float32Array(longest + 1);

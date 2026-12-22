@@ -55,7 +55,7 @@ export async function readSong(file: Blob): Promise<{ sound: Sound; buffer: Audi
 }
 
 /** The live memory of the buffer, so a long song is not kept twice. */
-export const soundOf = (buffer: AudioBuffer): Sound => ({
+const soundOf = (buffer: AudioBuffer): Sound => ({
   rate: buffer.sampleRate,
   length: buffer.length,
   left: buffer.getChannelData(0),

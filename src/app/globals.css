@@ -22,7 +22,6 @@
   --deep: #070c27;
   --coral: #ff5d5d;
   --lemon: #ffe45c;
-  --ice: #bfe3ff;
 
   --ground: #edeffb;
   --sheet: #ffffff;
@@ -244,7 +243,6 @@ main:focus {
 
 /* A slider is a rail with a lamp on it. */
 input[type="range"] {
-  --fill: var(--ink);
   appearance: none;
   -webkit-appearance: none;
   min-width: 0;

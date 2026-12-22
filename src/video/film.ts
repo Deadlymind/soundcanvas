@@ -22,7 +22,7 @@ export type Job = {
 };
 
 /** Lets the page breathe. Timers sleep in a hidden tab, messages do not. */
-export function breathe(): Promise<void> {
+function breathe(): Promise<void> {
   return new Promise((resolve) => {
     const { port1, port2 } = new MessageChannel();
     port1.onmessage = () => {

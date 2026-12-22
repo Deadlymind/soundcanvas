@@ -41,7 +41,7 @@ export function mix(from: string, to: string, part: number): string {
 /** The colour with an opacity from 0 to 1. */
 export const clear = (colour: string, opacity: number): string => colour + two(opacity * 255);
 
-export function luminance(colour: string): number {
+function luminance(colour: string): number {
   const [r, g, b] = rgb(colour).map((part) => {
     const value = part / 255;
     return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
