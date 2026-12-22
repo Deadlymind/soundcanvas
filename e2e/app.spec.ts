@@ -802,6 +802,48 @@ test.describe("the editor", () => {
   });
 });
 
+test("says so when a page fails, and tries again", async ({ page }) => {
+  // Nothing can be drawn on this page until somebody mends it.
+  await page.addInitScript(() => {
+    const Real = window.ResizeObserver;
+    let broken = true;
+    Object.assign(window, {
+      mend: () => {
+        broken = false;
+      },
+    });
+    window.ResizeObserver = class extends Real {
+      constructor(act: ResizeObserverCallback) {
+        if (broken) throw new Error("No light on this stage");
+        super(act);
+      }
+    };
+  });
+  await page.setViewportSize(sizes.desktop);
+  await page.goto("/guide/");
+  const title = page.getByRole("heading", { level: 1 });
+  await expect(title).toHaveText("The lights went out");
+  expect(await serious(page)).toEqual([]);
+  await shoot(page, "page-failed");
+  await button(page, "Try again").click();
+  await expect(title, "still broken").toHaveText("The lights went out");
+  await page.evaluate(() => (window as unknown as { mend: () => void }).mend());
+  await button(page, "Try again").click();
+  await expect(title).toHaveText("How it works");
+  await expect(page.locator(".bill canvas").first()).toBeAttached();
+});
+
+test("shows the way back from an address that does not exist", async ({ page }) => {
+  await page.setViewportSize(sizes.desktop);
+  const answer = await page.goto("/no-such-show/");
+  expect(answer?.status()).toBe(404);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("No show at this address");
+  expect(await serious(page)).toEqual([]);
+  await shoot(page, "page-not-found");
+  await page.getByRole("link", { name: "Go to the first page" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Give your song a light show");
+});
+
 test("forgets everything when asked to", async ({ page }) => {
   await openEditor(page);
   await pick(page, "Record");
