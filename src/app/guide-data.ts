@@ -3,7 +3,7 @@ export const guide = {
   input: "Audio",
   output: "WebM / MP4, PNG, WAV",
   steps: [
-    "Choose a track or play the original sample beat.",
+    "Choose a track or play the sample beat.",
     "Try a visual style, pick colours and adjust how the artwork responds to the beat.",
     "Set the clip length and export the animation with sound.",
   ],

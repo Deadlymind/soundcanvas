@@ -292,5 +292,5 @@ export function drawSpectrum(
   // Tracking can break joining and combining marks in Arabic and Indic names.
   const joined = /[\p{Script=Arabic}\p{Script=Bengali}\p{Script=Devanagari}]/u;
   c.letterSpacing = joined.test(s.artist) ? "0px" : base * 0.009 + "px";
-  c.fillText(s.artist.toUpperCase(), cx, h * 0.899, w * 0.74);
+  c.fillText(s.artist, cx, h * 0.899, w * 0.74);
 }

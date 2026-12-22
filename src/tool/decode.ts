@@ -2,7 +2,7 @@ import { MediaIssue } from "./media";
 
 export async function decode(file: File, limit: number) {
   if (file.size > 65 * 1024 * 1024)
-    throw new MediaIssue("Choose a file smaller than 65 MB.");
+    throw new MediaIssue("Choose a file no larger than 65 MB.");
   if (!file.size)
     throw new MediaIssue("The browser could not process that file.");
   if (typeof AudioContext === "undefined")
@@ -22,7 +22,7 @@ export async function decode(file: File, limit: number) {
       data.duration < 0.1
     )
       throw new MediaIssue(
-        "Choose audio between {min} and {max} seconds long.",
+        "Choose an audio file between {min} and {max} seconds long.",
         { min: 0.1, max: limit },
       );
     if (data.numberOfChannels > 2) {

@@ -1,9 +1,9 @@
 export const product = {
   name: "SoundCanvas",
   id: "soundcanvas",
-  headline: "Turn audio into an animated music visualizer.",
+  headline: "Create animations that move to your music.",
   guide:
-    "Choose a track and a visual style, listen to the preview and export your animation.",
+    "Choose a track and a visual style, preview the animation, then export it with sound.",
   url: "https://soundcanvas.deadlymind.com",
   color: "#983aa1",
 } as const;

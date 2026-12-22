@@ -312,7 +312,7 @@ export function Studio({
         const mime = recordingFormat(Boolean(audio));
         if (!mime || !canvas.captureStream)
           throw new MediaIssue(
-            "Video export needs canvas recording. Try a current Chrome, Edge, Firefox or Safari browser.",
+            "To export video, your browser must support canvas recording. Try a recent version of Chrome, Edge, Firefox or Safari.",
           );
         stream = canvas.captureStream(30);
       }
@@ -624,7 +624,7 @@ export function Studio({
                   ? "Reading your file…"
                   : exporting
                     ? "Keep this tab visible until your video downloads."
-                    : "Video records in real time as WebM or MP4, depending on your browser. The camera button saves a PNG.",
+                    : "Your browser records video in real time as WebM or MP4. Use the camera button to save a frame as PNG.",
               )}
             </span>
           </p>

@@ -240,7 +240,7 @@ export default function SoundCanvas() {
             </button>
             <button type="button" className="cut-action" onClick={saveAudio}>
               <Download size={16} />
-              <span translate="no">{t("Audio WAV")}</span>
+              <span translate="no">{t("Download WAV")}</span>
             </button>
             <span className="cut-small">
               Audio up to 65 MB and 10 minutes. Export clips up to 3 minutes.
