@@ -36,7 +36,7 @@ function breathe(): Promise<void> {
 const copyOf = (chunk: EncodedVideoChunk | EncodedAudioChunk, fallback: number): Sample => {
   const data: Bytes = new Uint8Array(chunk.byteLength);
   chunk.copyTo(data);
-  return { data, time: chunk.timestamp, duration: chunk.duration ?? fallback, key: chunk.type === "key" };
+  return { data, size: data.length, time: chunk.timestamp, duration: chunk.duration ?? fallback, key: chunk.type === "key" };
 };
 const bytesOf = (source: AllowSharedBufferSource): Bytes => {
   const view = ArrayBuffer.isView(source) ? new Uint8Array(source.buffer, source.byteOffset, source.byteLength) : new Uint8Array(source);
@@ -78,7 +78,9 @@ export async function makeFilm({ draw, level, sound, clip, size, format, title, 
   };
   const video = new VideoEncoder({
     output: (chunk, about) => {
-      pictures.push(copyOf(chunk, 1e6 / size.fps));
+      const picture = copyOf(chunk, 1e6 / size.fps);
+      // Ten minutes would fill the memory of the page. A Blob can lie on the disk until the file is put together.
+      pictures.push({ ...picture, data: new Blob([picture.data]) });
       if (about?.decoderConfig?.description) videoSetup ??= bytesOf(about.decoderConfig.description);
     },
     error: fail,
@@ -144,8 +146,11 @@ export async function makeFilm({ draw, level, sound, clip, size, format, title, 
     video: { codec: format.video.codec.startsWith("avc") ? "avc" : format.video.codec === "vp8" ? "vp8" : "vp9", width: size.width, height: size.height, fps: size.fps, setup: videoSetup, samples: pictures },
     audio: { codec: format.audio.codec === "opus" ? "opus" : "aac", channels: 2, rate: sound.rate, setup: audioSetup ?? (format.audio.codec === "opus" ? opusHead(2, sound.rate) : lowComplexity(sound.rate)), samples: pieces },
   };
+  const file = new Blob(format.ending === "mp4" ? mp4(film) : webm(film), { type: format.mime });
+  // Without room for it the browser still hands out a file, which nobody can read. So it is opened once.
+  await file.slice(0, 1).arrayBuffer();
   report(1);
-  return new Blob(format.ending === "mp4" ? mp4(film) : webm(film), { type: format.mime });
+  return file;
 }
 
 /** The setup of a stereo AAC stream, for encoders that do not give one. */

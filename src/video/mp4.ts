@@ -1,6 +1,6 @@
 // Writes an MP4 file (ISO/IEC 14496-12 and -14). The index goes in front of the
 // pictures, so that a player on the web can start before the file is complete.
-import { type AudioTrack, type Bytes, type Film, join, opusSkip, type Sample, textBytes, type VideoTrack } from "./samples";
+import { type AudioTrack, type Bytes, type Film, join, opusSkip, type Parts, type Sample, textBytes, type VideoTrack } from "./samples";
 
 const u8 = (...values: number[]): Bytes => Uint8Array.from(values);
 const u16 = (...values: number[]): Bytes => {
@@ -87,7 +87,7 @@ function tables(samples: readonly Sample[], scale: number, chunks: readonly Plac
     ...(late.some(Boolean) ? [full("ctts", 1, 0, u32(shift.length / 2), list32(shift))] : []),
     ...(video && keys.length < samples.length ? [full("stss", 0, 0, u32(keys.length), list32(keys))] : []),
     full("stsc", 0, 0, u32(perChunk.length / 3), list32(perChunk)),
-    full("stsz", 0, 0, u32(0, samples.length), list32(samples.map(({ data }) => data.length))),
+    full("stsz", 0, 0, u32(0, samples.length), list32(samples.map(({ size }) => size))),
     big ? full("co64", 0, 0, u32(offsets.length), list32(offsets.flatMap((offset) => [Math.floor(offset / 2 ** 32), offset % 2 ** 32]))) : full("stco", 0, 0, u32(offsets.length), list32(offsets)),
   );
 }
@@ -133,7 +133,7 @@ function trak({ id, scale, length, skip, entry, samples, video }: Track, chunks:
 const lastEnds = (samples: readonly Sample[]): number[] => samples.slice(-20).map(({ time, duration }) => time + duration);
 
 /** The parts of the file, in order. They can go straight into a Blob without being copied together. */
-export function mp4({ video, audio, seconds, title }: Film): Bytes[] {
+export function mp4({ video, audio, seconds, title }: Film): Parts {
   const placed = interleave(video.samples, audio.samples);
   const lists = [video.samples, audio.samples] as const;
   const tracks: Track[] = [
@@ -141,7 +141,7 @@ export function mp4({ video, audio, seconds, title }: Film): Bytes[] {
     { id: 2, scale: audio.rate, length: seconds, skip: audio.codec === "opus" ? opusSkip(audio.setup) : 0, entry: audioEntry(audio), samples: audio.samples },
   ];
   const ftyp = box("ftyp", textBytes("isom"), u32(0x200), textBytes("isomiso2avc1mp41"));
-  const sizes = placed.map(({ track, from, to }) => lists[track].slice(from, to).reduce((sum, { data }) => sum + data.length, 0));
+  const sizes = placed.map(({ track, from, to }) => lists[track].slice(from, to).reduce((sum, { size }) => sum + size, 0));
   const body = sizes.reduce((sum, size) => sum + size, 0);
   const wide = body + 16 > 0xffffffff;
 

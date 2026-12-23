@@ -1,5 +1,5 @@
 // Writes a WebM file (EBML and Matroska, RFC 8794 and RFC 9559).
-import { type Bytes, type Film, join, opusSkip, type Sample, textBytes } from "./samples";
+import { type Bytes, type Film, join, opusSkip, type Parts, type Sample, textBytes } from "./samples";
 
 /** An element: its number, its length in eight bytes, its content. */
 function element(id: number, ...parts: Uint8Array[]): Bytes {
@@ -46,16 +46,17 @@ const real = (value: number): Bytes => {
 
 const milliseconds = (time: number) => Math.round(time / 1000);
 
-function block(track: number, { data, key }: Sample, offset: number): Bytes[] {
+/** What stands in front of a picture or a piece of sound. */
+function blockHead(track: number, { size, key }: Sample, offset: number): Bytes {
   const head = new Uint8Array(4);
   const view = new DataView(head.buffer);
   view.setUint8(0, 0x80 | track);
   view.setInt16(1, offset);
   view.setUint8(3, key ? 0x80 : 0);
-  return [idBytes(0xa3), sizeBytes(4 + data.length), head, data];
+  return join([idBytes(0xa3), sizeBytes(4 + size), head]);
 }
 
-type Cluster = { time: number; parts: Bytes[]; size: number; key: boolean };
+type Cluster = { time: number; parts: Parts; size: number; key: boolean };
 
 /** One group for every key picture, with the sound that belongs to it. */
 function clusters(video: readonly Sample[], audio: readonly Sample[]): Cluster[] {
@@ -74,15 +75,15 @@ function clusters(video: readonly Sample[], audio: readonly Sample[]): Cluster[]
       groups.push(group);
     }
     if (!group) continue;
-    const parts = block(track, sample, time - group.time);
-    group.parts.push(...parts);
-    for (const part of parts) group.size += part.length;
+    const head = blockHead(track, sample, time - group.time);
+    group.parts.push(head, sample.data);
+    group.size += head.length + sample.size;
   }
   return groups;
 }
 
 /** The parts of the file, in order. They can go straight into a Blob without being copied together. */
-export function webm({ video, audio, seconds, title }: Film): Bytes[] {
+export function webm({ video, audio, seconds, title }: Film): Parts {
   const head = element(0x1a45dfa3, element(0x4286, number(1)), element(0x42f7, number(1)), element(0x42f2, number(4)), element(0x42f3, number(8)), element(0x4282, textBytes("webm")), element(0x4287, number(4)), element(0x4285, number(2)));
   const info = element(0x1549a966, element(0x2ad7b1, number(1_000_000)), element(0x4489, real(seconds * 1000)), element(0x4d80, textBytes("SoundCanvas")), element(0x5741, textBytes("SoundCanvas")), ...(title ? [element(0x7ba9, textBytes(title))] : []));
   const skip = opusSkip(audio.setup);

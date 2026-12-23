@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { clock, exactClock, fineClock, readClock } from "../ui/time";
-import { clipAt, firstProject, fitClip, projectFrom, shortest } from "./project";
+import { clipAt, firstProject, fitClip, projectFrom, shortest, typedFrom } from "./project";
 
 describe("the clip", () => {
   const clip = { start: 5, end: 20, fadeIn: 1, fadeOut: 1 };
@@ -26,7 +26,9 @@ describe("the clip", () => {
     expect(fadeIn + fadeOut).toBeLessThanOrEqual(end - start);
   });
   it("copes with a song that is shorter than the shortest clip", () => {
-    expect(fitClip(clip, 0.2)).toMatchObject({ start: 0, end: shortest });
+    // All of it, and not half a second with silence at its end.
+    expect(fitClip(clip, 0.2)).toEqual({ start: 0, end: 0.2, fadeIn: 0.2, fadeOut: 0 });
+    expect(clipAt({ ...clip, start: 0, end: 0.2 }, "start", 0.1, 0.2)).toMatchObject({ start: 0, end: 0.2 });
   });
 });
 
@@ -47,6 +49,27 @@ describe("a stored project", () => {
   it("is usable even when it is broken", () => {
     for (const odd of [null, 5, "x", [], { song: 4, lines: "no", clip: [], look: 1, shape: "round", pace: 3 }]) expect(projectFrom(odd)).toEqual(firstProject);
     expect(projectFrom({ lines: [{ text: 5 }, { text: "Good", at: -4, words: ["a"] }, null] }).lines).toEqual([{ text: "Good", at: null }]);
+  });
+});
+
+describe("a draft whose song is gone", () => {
+  const song = { id: "song-1", name: "kettle.mp3" };
+  it("still knows how long the song was", () => {
+    expect(projectFrom({ ...firstProject, song: { ...song, seconds: 215.25 } }).song).toEqual({ ...song, seconds: 215.25 });
+    for (const odd of [0, -3, "215", Number.NaN, null]) expect(projectFrom({ ...firstProject, song: { ...song, seconds: odd } }).song).toEqual(song);
+  });
+});
+
+describe("words that somebody is still writing", () => {
+  it("are kept beside the project", () => {
+    expect(typedFrom({ ...firstProject, typed: "One\ntwo" })).toBe("One\ntwo");
+    expect(typedFrom({ ...firstProject, typed: "" })).toBe("");
+  });
+  it("are nothing when nobody is writing", () => {
+    for (const odd of [null, "x", firstProject, { typed: 5 }, { typed: null }]) expect(typedFrom(odd)).toBeNull();
+  });
+  it("have an end", () => {
+    expect(typedFrom({ typed: "a".repeat(300_000) })).toHaveLength(200_000);
   });
 });
 

@@ -85,6 +85,36 @@ function tagged(name: string): Sample {
   return { name, mimeType: "audio/wav", buffer: whole };
 }
 
+/** Looks into the place where the kit keeps the drafts: the names in it, after one was taken out if that is asked for. */
+const kept = (page: Page, without?: string) =>
+  page.evaluate(
+    (without) =>
+      new Promise<string[]>((resolve, reject) => {
+        const opening = indexedDB.open("loadout");
+        opening.onerror = () => reject(opening.error);
+        opening.onsuccess = () => {
+          const drafts = opening.result.transaction("drafts", "readwrite").objectStore("drafts");
+          if (without) drafts.delete(without);
+          const names = drafts.getAllKeys();
+          names.onsuccess = () => resolve(names.result.map(String).sort());
+          opening.result.close();
+        };
+      }),
+    without,
+  );
+/** Waits until the work has been written as it is now. A draft waits a moment for the next change. */
+async function written(page: Page): Promise<void> {
+  await page.waitForTimeout(900);
+  await expect(page.locator(".bar-saved")).toHaveText("Kept on this device");
+}
+const toast = (page: Page, text: string) => page.locator(".k-toast").filter({ hasText: text });
+/** Whether a finger in the middle of it would meet it, and nothing on top. */
+const free = (one: Locator) =>
+  one.evaluate((element) => {
+    const { x, y, width, height } = element.getBoundingClientRect();
+    return element.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+  });
+
 const stage = (page: Page) => page.locator(".view-frame canvas");
 const video = (page: Page) => page.locator(".view");
 
@@ -288,6 +318,23 @@ test.describe("the first page", () => {
     expect(problems).toEqual([]);
   });
 
+  test("does not push yesterday's work out of the way without a word", async ({ page }) => {
+    await openEditor(page);
+    await page.getByLabel("Song title").fill("Kettle at three");
+    await pick(page, "Terrain");
+    await written(page);
+    await page.goto("/");
+    await settle(page);
+    await choose(page, () => button(page, "Choose your song").click(), samples.audio());
+    await expect(button(page, "Pause").first()).toBeVisible(making);
+    await page.getByRole("link", { name: "Open this show in the editor" }).click();
+    await expect(page.getByLabel("Song title")).toHaveValue("tone", { timeout: 20_000 });
+    await button(toast(page, "Opened tone"), "Undo").click();
+    await expect(page.getByLabel("Song title")).toHaveValue("Kettle at three");
+    await expect(page.getByRole("radio", { name: "Terrain" })).toBeChecked();
+    await expect(page.locator(".bar-song")).toContainText("Sample song");
+  });
+
   test("shows the same six seconds in three ways", async ({ page }) => {
     await page.setViewportSize(sizes.desktop);
     await page.goto("/");
@@ -487,6 +534,177 @@ test.describe("the editor", () => {
     await expect(page.locator(".bar-song")).toContainText("toaster.wav");
     await expect(button(page, "Play")).toBeEnabled(making);
     await expect(page.locator(".bar-song")).toContainText("toaster.wav");
+  });
+
+  test("keeps the work when its song is gone, until the song is opened again", async ({ page }) => {
+    test.setTimeout(150_000);
+    const problems = watch(page);
+    await page.setViewportSize(sizes.desktop);
+    await openEditor(page);
+    await page.waitForTimeout(1200);
+    await drop(page, [{ ...wav(12), name: "kettle.wav" }]);
+    await expect(page.locator(".bar-song")).toContainText("kettle.wav", making);
+    await page.getByLabel("Song title").fill("Kettle at three");
+    await drop(page, [{ name: "kettle.lrc", mimeType: "text/plain", buffer: Buffer.from("[00:02.00]The kettle knows a song\n[00:07.50]It only has one note") }]);
+    await expect(page.locator(".lines li")).toHaveCount(2);
+    await tab(page, "Clip").click();
+    await page.getByLabel("End", { exact: true }).fill("9");
+    await page.getByLabel("End", { exact: true }).press("Enter");
+    await written(page);
+    await expect.poll(() => kept(page)).toContain("soundcanvas-song");
+    // A browser that needs room may throw the largest file away.
+    expect(await kept(page, "soundcanvas-song")).toEqual(["soundcanvas"]);
+    await page.reload();
+    const note = page.locator(".view-missing");
+    const asItWas = async () => {
+      await tab(page, "Show").click();
+      await expect(page.getByLabel("Song title")).toHaveValue("Kettle at three");
+      await tab(page, "Words").click();
+      await expect(page.locator(".lines-time")).toHaveText(["0:02.00", "0:07.50"]);
+      await tab(page, "Clip").click();
+      await expect(page.getByLabel("End", { exact: true })).toHaveValue("0:09.00");
+    };
+    await expect(note).toContainText("kettle.wav");
+    await expect(note).toContainText("The song of this draft is no longer on this device.");
+    await asItWas();
+    await expect(button(page, "Play")).toBeDisabled();
+    await shoot(page, "editor-song-gone");
+    expect(await serious(page)).toEqual([]);
+    await button(page, "Export video").click();
+    await expect(button(page.getByRole("dialog"), "Open the song first")).toBeDisabled();
+    await page.keyboard.press("Escape");
+    // One more visit does not change that.
+    await page.reload();
+    await expect(note).toBeVisible();
+    await choose(page, () => button(note, "Open the song").click(), { ...wav(12), name: "kettle (2).wav" });
+    await expect(button(page, "Play")).toBeEnabled(making);
+    await expect(note).toHaveCount(0);
+    await expect(toast(page, "The words, the clip and the title are as they were.")).toBeVisible();
+    await asItWas();
+    // Should it be another song after all, what belonged to the old one goes, and can be brought back.
+    await button(toast(page, "The words, the clip and the title are as they were."), "This is another song").click();
+    await expect(page.getByLabel("End", { exact: true })).toHaveValue("0:12.00");
+    await button(page.locator(".bar-steps"), "Undo").click();
+    await asItWas();
+    await written(page);
+    await expect.poll(() => kept(page)).toContain("soundcanvas-song");
+    await page.reload();
+    await expect(button(page, "Play")).toBeEnabled(making);
+    await expect(page.locator(".bar-song")).toContainText("kettle (2).wav");
+    await asItWas();
+    expect(problems).toEqual([]);
+  });
+
+  test("keeps words that are still being written, and taps that are not done", async ({ page }) => {
+    test.setTimeout(120_000);
+    await page.setViewportSize(sizes.desktop);
+    await openEditor(page, "/editor/?panel=words");
+    await button(page, "Change the words").click();
+    const field = page.getByLabel("Words of the song");
+    const words = ["The kettle knows a song", "It only has one note", "But what a note it is", "And nobody can sing it"];
+    await field.fill(words.join("\n"));
+    await tab(page, "Beat").click();
+    await tab(page, "Words").click();
+    await expect(field).toHaveValue(words.join("\n"));
+    await written(page);
+    await page.reload();
+    await expect(button(page, "Play")).toBeEnabled(making);
+    await tab(page, "Words").click();
+    await expect(field).toHaveValue(words.join("\n"));
+    // The keyboard goes on where the next step is.
+    await button(page, "Use these words").press("Enter");
+    await expect(button(page, "Tap along")).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(button(page, "Tap")).toBeFocused();
+    const tapTo = async (next: string) => {
+      await page.waitForTimeout(700);
+      await page.keyboard.press("Space");
+      await expect(page.locator(".tap-now")).toHaveText(next);
+    };
+    await tapTo(words[1]);
+    await tapTo(words[2]);
+    await written(page);
+    await page.reload();
+    await expect(button(page, "Play")).toBeEnabled(making);
+    await tab(page, "Words").click();
+    const times = page.locator(".lines-time");
+    await expect(times).toHaveText([/^0:0\d\.\d\d$/, /^0:0\d\.\d\d$/, "–:–", "–:–"]);
+    await button(page, "Tap along").click();
+    await tapTo(words[3]);
+    await page.waitForTimeout(700);
+    await page.keyboard.press("Space");
+    await expect(toast(page, "Every line has its time")).toBeVisible();
+    await expect(page.locator("#panel")).toBeFocused();
+    const before = await times.allTextContents();
+    // "Cancel" lies beside "Finish here", so there is a way back.
+    await button(page, "Tap along").click();
+    await page.waitForTimeout(1600);
+    await page.keyboard.press("Space");
+    await expect(page.locator(".tap-now")).toHaveText(words[1]);
+    await button(page, "Cancel").click();
+    await expect(times).toHaveText(before);
+    await button(toast(page, "The times are as they were before"), "Undo").click();
+    await expect(times.first()).not.toHaveText(before[0]);
+    await expect(times.last()).toHaveText(before[3]);
+  });
+
+  test("takes one of several songs, and gives an own one back after the sample", async ({ page }) => {
+    await page.setViewportSize(sizes.desktop);
+    await openEditor(page);
+    await page.waitForTimeout(1200);
+    await drop(page, [{ ...wav(2), name: "kettle.wav" }, { ...wav(3), name: "toaster.wav" }]);
+    await expect(page.locator(".bar-song")).toContainText("kettle.wav", making);
+    await expect(toast(page, "1 file was left out")).toContainText("A video takes one song, one picture and one file with words.");
+    await page.getByLabel("Song title").fill("Kettle at three");
+    await button(page, "Use the sample song").click();
+    await expect(page.locator(".bar-song")).toContainText("Sample song");
+    await button(toast(page, "Opened After midnight"), "Undo").click();
+    await expect(page.locator(".bar-song")).toContainText("kettle.wav");
+    await expect(page.getByLabel("Song title")).toHaveValue("Kettle at three");
+    // No message lies on the window for the video.
+    await button(page, "Use the sample song").click();
+    await expect(toast(page, "Opened After midnight")).toBeVisible();
+    await button(page, "Export video").click();
+    await expect(page.locator(".k-toast")).toHaveCount(0);
+  });
+
+  test("says on a phone, too, that this browser keeps nothing", async ({ browser }) => {
+    const context = await browser.newContext({ viewport: sizes.phone, hasTouch: true, isMobile: true, locale: "en-US" });
+    const page = await context.newPage();
+    await page.addInitScript(() => {
+      IDBFactory.prototype.open = () => {
+        throw new DOMException("Not in this window", "SecurityError");
+      };
+    });
+    await openEditor(page);
+    // Nobody is bothered with it before there is something to lose.
+    await expect(toast(page, "This browser does not keep drafts")).toHaveCount(0);
+    await pick(page, "Terrain");
+    await expect(toast(page, "This browser does not keep drafts")).toContainText("Save the video and the words before you close this page.");
+    await shoot(page, "editor-phone-refused");
+    const asked = page.waitForEvent("dialog");
+    await page.close({ runBeforeUnload: true });
+    const question = await asked;
+    expect(question.type()).toBe("beforeunload");
+    await question.dismiss();
+    await expect(page.getByRole("radio", { name: "Terrain" })).toBeChecked();
+    await context.close();
+  });
+
+  test("leads from step to step on the smallest phone", async ({ browser }) => {
+    const context = await browser.newContext({ viewport: { width: 320, height: 568 }, hasTouch: true, isMobile: true, locale: "en-US" });
+    const page = await context.newPage();
+    await openEditor(page);
+    expect(await overflow(page)).toEqual([]);
+    await tab(page, "Words").tap();
+    await expect.poll(() => free(button(page, "Tap along"))).toBe(true);
+    await button(page, "Change the words").tap();
+    await page.getByLabel("Words of the song").fill(Array.from({ length: 12 }, (_, i) => `Line ${i + 1} of a kettle`).join("\n"));
+    await button(page, "Use these words").tap();
+    await expect(page.locator(".lines li")).toHaveCount(12);
+    await expect.poll(() => free(button(page, "Tap along")), { message: "the next step can be seen" }).toBe(true);
+    await shoot(page, "editor-320-words");
+    await context.close();
   });
 
   test("takes title, artist, cover and words out of the song file", async ({ page }) => {
@@ -907,7 +1125,8 @@ test.describe("the editor", () => {
     await button(page, "Play").tap();
     await button(page, "Pause").tap();
     await expect(button(page, "Play")).toHaveCSS("background-color", "rgb(255, 228, 92)");
-    await expect(button(page, "Undo")).toBeDisabled();
+    // Undo and Redo leave their room to the others until there is something to take back.
+    await expect(page.locator(".bar-steps")).toBeHidden();
     await pick(page, "Terrain");
     await button(page, "Undo").tap();
     await expect(page.getByRole("radio", { name: "Orbit" })).toBeChecked();
@@ -1116,29 +1335,15 @@ test.describe("on a later visit", () => {
 });
 
 test("forgets everything when asked to", async ({ page }) => {
-  /** The names of everything this browser keeps for the app, except the preferences. */
-  const stored = () =>
-    page.evaluate(
-      () =>
-        new Promise<string[]>((resolve, reject) => {
-          const opening = indexedDB.open("loadout");
-          opening.onerror = () => reject(opening.error);
-          opening.onsuccess = () => {
-            const names = opening.result.transaction("drafts").objectStore("drafts").getAllKeys();
-            names.onsuccess = () => resolve(names.result.map(String).sort());
-            opening.result.close();
-          };
-        }),
-    );
   await openEditor(page);
   await page.waitForTimeout(1200);
   await drop(page, [{ ...wav(2), name: "kettle.wav" }, png(64, 64, () => [40, 60, 120, 255], "roof.png")]);
   await expect(page.locator(".filename")).toHaveText("roof.png", making);
   await expect(page.locator(".bar-saved")).toHaveText("Kept on this device");
-  await expect.poll(stored).toEqual(["soundcanvas", "soundcanvas-picture", "soundcanvas-song"]);
+  await expect.poll(() => kept(page)).toEqual(["soundcanvas", "soundcanvas-picture", "soundcanvas-song"]);
   // What no longer belongs to the work is not kept either.
   await button(page, "Use the sample song").click();
-  await expect.poll(stored).toEqual(["soundcanvas", "soundcanvas-picture"]);
+  await expect.poll(() => kept(page)).toEqual(["soundcanvas", "soundcanvas-picture"]);
   await tab(page, "Show").click();
   await pick(page, "Record");
   await expect(page.locator(".bar-saved")).toHaveText("Saving");
@@ -1146,7 +1351,7 @@ test("forgets everything when asked to", async ({ page }) => {
   await page.goto("/privacy/");
   await button(page, "Clear saved work").click();
   await settle(page);
-  expect(await stored()).toEqual([]);
+  expect(await kept(page)).toEqual([]);
   await shoot(page, "privacy-cleared");
   await page.goto("/editor/");
   await expect(button(page, "Play")).toBeEnabled(making);

@@ -1,8 +1,9 @@
 // Draws one moment of the show, at any size.
 import type { Analysis } from "../sound/analyse";
-import { type Beats, beatBefore } from "../sound/beat";
+import { type Beats, beatBefore, firstOf } from "../sound/beat";
 import type { Ear } from "../sound/ear";
 import { clear, inkOn } from "./colour";
+import { flashesOf, type Glow } from "./flash";
 import { type Area, type Canvas, clamp, type Frame } from "./frame";
 import type { Look, StyleName } from "./look";
 import { credits, type Overlay, singAlong } from "./overlay";
@@ -39,16 +40,11 @@ export type Scene = {
   bare?: boolean;
   /** Where the page itself writes on the picture. */
   quiet?: readonly Area[];
+  /** Has the last word on how bright a flash gets, where a hand can move the song. */
+  glow?: Glow;
 };
 
 const silent: Beats = { tempo: 0, times: new Float32Array(0), force: new Float32Array(0) };
-
-/** Flashes come at most twice a second. More often can trigger seizures. */
-export function flashEvery(tempo: number, every: number): number {
-  let step = every;
-  while (tempo > 0 && (step * 60) / tempo < 0.5) step *= 2;
-  return step;
-}
 
 export function drawShow(c: Canvas, w: number, h: number, scene: Scene, t: number): void {
   const { ear, look, lines, picture, bare } = scene;
@@ -71,7 +67,7 @@ export function drawShow(c: Canvas, w: number, h: number, scene: Scene, t: numbe
   const cy = h * (scene.middle?.y ?? (wordsBelow ? 0.42 : titleBelow ? 0.46 : 0.5));
   c.save();
   if (zooms) {
-    const { since, force } = beatBefore(beats, t, every);
+    const { since, force } = beatBefore(beats, t, every, firstOf(beats, every));
     const scale = 1 + (strength / 100) * 0.11 * force * Math.exp(-since / 0.13);
     c.translate(cx, cy);
     c.scale(scale, scale);
@@ -121,8 +117,10 @@ export function drawShow(c: Canvas, w: number, h: number, scene: Scene, t: numbe
   c.restore();
 
   if (flashes) {
-    const { since, force } = beatBefore(beats, t, flashEvery(beats.tempo, every));
-    const bright = (strength / 100) * 0.62 * force * Math.exp(-since / 0.1);
+    // A millionth of a second late is on time. Otherwise rounding would push single flashes one picture further.
+    const { since, force } = beatBefore(flashesOf(beats, every, scene.clip), t + 1e-6);
+    const wanted = (strength / 100) * 0.62 * force * Math.exp(-since / 0.1);
+    const bright = scene.glow ? scene.glow(wanted, t) : wanted;
     if (bright > 0.01) {
       c.fillStyle = clear(light, bright);
       c.fillRect(0, 0, w, h);

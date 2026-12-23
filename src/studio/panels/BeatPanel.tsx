@@ -2,25 +2,31 @@
 import { t } from "@/i18n";
 import { player } from "@/sound/player";
 import { mix, palettes } from "@/show/colour";
-import { effects, limits, type Look } from "@/show/look";
-import { flashEvery } from "@/show/show";
+import { flashesOf, heldBack } from "@/show/flash";
+import { effects, everies, limits, type Look } from "@/show/look";
+import { type Beats, firstOf } from "@/sound/beat";
 import { unseen, useCanvas } from "@/ui/use-canvas";
 import { useLocale } from "@/use-locale";
 import { useDesk } from "../desk";
 import { Choice, Group, Slider } from "../fields";
 
 const effectLabel = (effect: Look["beat"]["effect"]) => (effect === "none" ? t("Off") : effect === "zoom" ? t("Zoom") : effect === "flash" ? t("Flash") : t("Zoom and flash"));
-const everyLabel = (every: Look["beat"]["every"]) => (every === 1 ? t("Every beat") : every === 2 ? t("Every second beat") : t("Every fourth beat"));
+const everyLabel = (every: Look["beat"]["every"]) => ({ 1: t("Every beat"), 2: t("Every second beat"), 3: t("Every third beat"), 4: t("Every fourth beat") })[every];
+
+function tempoLabel(beats?: Beats): string {
+  if (!beats?.tempo) return t("Listening for the beat");
+  return beats.range ? t("From {low} to {high} beats a minute", { low: beats.range[0], high: beats.range[1] }) : t("{count} beats a minute", { count: Math.round(beats.tempo) });
+}
 
 export function BeatPanel() {
   useLocale();
-  const { project, look, song, beats, set, setLook } = useDesk();
+  const { project, look, song, beats, clip, set, setLook } = useDesk();
   const { beat } = look;
   const change = (part: Partial<Look["beat"]>, label?: string) => setLook({ beat: { ...beat, ...part } }, label);
   const off = beat.effect === "none";
   const heard = song?.analysis.beats.tempo ?? 0;
   const flashes = beat.effect === "flash" || beat.effect === "both";
-  const calmed = flashes && beats ? flashEvery(beats.tempo, beat.every) !== beat.every : false;
+  const calmed = flashes && beats ? heldBack(beats, beat.every, clip) : false;
   return (
     <>
       <Group title={t("The beat")}>
@@ -30,7 +36,7 @@ export function BeatPanel() {
           <>
             <Lamps />
             <p className="tempo" translate="no">
-              {beats?.tempo ? t("{count} beats a minute", { count: Math.round(beats.tempo) }) : t("Listening for the beat")}
+              {tempoLabel(beats)}
             </p>
             <Choice
               label={t("If you would tap slower or faster")}
@@ -48,8 +54,8 @@ export function BeatPanel() {
       <Group title={t("What the beat does")}>
         <Choice label={t("Effect")} hideLabel value={beat.effect} options={effects.map((effect) => ({ value: effect, label: effectLabel(effect) }))} onChange={(effect) => change({ effect })} />
         <Slider label={t("Strength")} value={beat.strength} min={limits.strength[0]} max={limits.strength[1]} unit="%" disabled={off} onChange={(strength) => change({ strength }, "strength")} />
-        {off ? <p className="hint">{t("Choose zoom or flash to set how strong it is.")}</p> : <Choice label={t("How often")} value={beat.every} options={([1, 2, 4] as const).map((every) => ({ value: every, label: everyLabel(every) }))} onChange={(every) => change({ every })} />}
-        {flashes ? <p className="hint">{calmed ? t("At this tempo not every beat flashes. More than two flashes a second can harm people with epilepsy.") : t("There are never more than two flashes a second, because faster ones can harm people with epilepsy.")}</p> : null}
+        {off ? <p className="hint">{t("Choose zoom or flash to set how strong it is.")}</p> : <Choice label={t("How often")} value={beat.every} options={everies.map((every) => ({ value: every, label: everyLabel(every) }))} onChange={(every) => change({ every })} />}
+        {flashes ? <p className="hint">{calmed ? t("The beats are so close that not all of them flash: more than two flashes a second can harm people with epilepsy.") : t("This flash never comes more than twice a second, because faster ones can harm people with epilepsy.")}</p> : null}
       </Group>
     </>
   );
@@ -60,9 +66,12 @@ const ground = "#070c27";
 
 /** The next beats walk past a line. Those that will do something are larger and brighter. */
 function Lamps() {
-  const { beats, look } = useDesk();
+  const { beats, look, clip } = useDesk();
   const { effect, every } = look.beat;
   const canvas = useCanvas((c, w, h) => {
+    const first = beats ? firstOf(beats, every) : 0;
+    const flashing = beats && (effect === "flash" || effect === "both") ? flashesOf(beats, every, clip).beats : undefined;
+    const zooms = effect === "zoom" || effect === "both";
     const now = player.time;
     const span = 5;
     const place = w * 0.3;
@@ -75,7 +84,7 @@ function Lamps() {
     for (const [i, at] of beats?.times.entries() ?? []) {
       const x = place + (at - now) * each;
       if (x < -30 * unit || x > w + 30 * unit) continue;
-      const acts = effect !== "none" && i % every === 0;
+      const acts = (zooms && i >= first && (i - first) % every === 0) || Boolean(flashing?.has(i));
       const since = now - at;
       const r = (4 + (beats?.force[i] ?? 0) * 6 + (acts ? 5 : 0)) * unit;
       c.fillStyle = acts ? (since < 0 ? mix(ground, second, 0.62) : second) : mix(ground, main, since < 0 ? 0.42 : 0.6);

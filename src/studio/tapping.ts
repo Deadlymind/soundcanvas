@@ -13,7 +13,8 @@ export function startTapping(desk: Desk, each: Tapping["each"], from?: number): 
   const line = from ?? Math.max(0, open);
   const before = lines[line - 1]?.at;
   setPanel("words");
-  setTapping({ lines: lines.map((one, i) => (i < line ? one : { text: one.text, at: null })), cursor: { line, word: 0 }, each });
+  const begun = lines.map((one, i) => (i < line ? one : { text: one.text, at: null }));
+  setTapping({ lines: begun, begun, cursor: { line, word: 0 }, each, loop: player.loop });
   player.setLoop(false);
   void player.play(before === null || before === undefined ? clip.start : Math.max(clip.start, before - 0.5));
 }
@@ -45,9 +46,9 @@ export function tapBack(desk: Desk): void {
 }
 
 export function finish(desk: Desk, tapped: readonly Line[] = desk.tapping?.lines ?? []): void {
-  const { set, setTapping, clip } = desk;
+  const { set, tapping, setTapping, clip } = desk;
   setTapping(null);
-  player.setLoop(true);
+  player.setLoop(tapping?.loop ?? true);
   if (tapped.every((line) => line.at === null)) return;
   const lines = keepLater(tapped, desk.lines);
   const timed = lines.filter((line) => line.at !== null).length;
@@ -64,8 +65,11 @@ export function finish(desk: Desk, tapped: readonly Line[] = desk.tapping?.lines
   });
 }
 
+/** Forgets the taps. The key lies beside "Finish here", so there is a way back. */
 export function cancelTapping(desk: Desk): void {
+  const { tapping } = desk;
   desk.setTapping(null);
   player.pause();
-  player.setLoop(true);
+  player.setLoop(tapping?.loop ?? true);
+  if (tapping && tapping.lines !== tapping.begun) toast(t("The times are as they were before"), { id: "tapped", action: { label: t("Undo"), onClick: () => finish(desk) } });
 }

@@ -3,10 +3,10 @@
   .studio {
     grid-template-columns: 112px minmax(0, 1fr) 348px;
   }
-  .bar-saved {
+  .bar-saved:not([data-refused]) {
     display: none;
   }
-  .bar-saved + .bar-steps {
+  .bar-saved:not([data-refused]) + .bar-steps {
     margin-inline-start: auto;
   }
 }
@@ -91,24 +91,43 @@
 @media (max-width: 699px) {
   /* A phone has its own buttons for the volume, and the picture can be saved in the export window. */
   .bar-song,
+  .bar-saved[data-refused],
   .transport-volume,
   .transport-save {
     display: none;
+  }
+  .bar-saved + .bar-steps {
+    margin-inline-start: auto;
   }
   .transport-tuning {
     position: absolute;
     clip-path: inset(50%);
   }
-  .bar-open {
-    width: 44px;
-    padding: 0 !important;
+  /* The words stand beside the folder where they have room. Elsewhere they wrap to a second row, which is cut off. */
+  .bar .bar-open {
+    flex: 0 1 auto;
+    flex-wrap: wrap;
+    min-width: 44px;
+    height: 44px;
+    padding: 0 13px;
+    overflow: hidden;
+  }
+  .bar-open svg {
+    margin-block: 13px;
   }
   .bar-open span {
-    position: absolute;
-    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  /* As long as there is nothing to take back, those words get the room. */
+  .bar-steps:not(:has(button:enabled)) {
+    display: none;
   }
   .bar .bar-export {
+    margin-inline-start: auto;
     padding-inline: 18px;
+  }
+  .bar-steps:has(button:enabled) + .bar-export {
+    margin-inline-start: 0;
   }
 
   .transport {
@@ -149,6 +168,8 @@
   }
   .colour input[type="text"] {
     height: 32px;
+    /* An iPhone zooms into fields with smaller letters, and stays there. */
+    font-size: 16px;
   }
   .studio :is(.buttons, .lines-tools) .button,
   .studio :is(.timefield, .textfield, .keep) input {
@@ -192,6 +213,10 @@
 @media (max-width: 379px) {
   .transport-full {
     display: none;
+  }
+  .bar .bar-export {
+    padding-inline: 12px;
+    font-size: 15px;
   }
 }
 /*

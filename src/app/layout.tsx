@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Albert_Sans, Unbounded } from "next/font/google";
+import { DesignArrives } from "@/design/arrive";
 import { Arrive } from "@/kit/Arrive";
 import { LanguageRuntime } from "./language";
 import { pageMetadata } from "./meta";
@@ -22,6 +23,9 @@ export const viewport: Viewport = { themeColor: "#0b1238", colorScheme: "light d
 export default function Layout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" className={`${show.variable} ${text.variable}`} suppressHydrationWarning>
+      <head>
+        <DesignArrives here="new" />
+      </head>
       <body>
         <Arrive />
         <Shell>{children}</Shell>

@@ -5,7 +5,7 @@ import { plural, t } from "@/i18n";
 import { player } from "@/sound/player";
 import { limits, type Look, places, wordStyles } from "@/show/look";
 import { wordStyleName } from "@/show/names";
-import { keepTimes, type Line, moveLine, readWords, shifted, unitsOf } from "@/show/words";
+import { keepTimes, type Line, moveLine, readWords, shifted, textOf, unitsOf } from "@/show/words";
 import { pickFile, wordKinds } from "@/ui/pick-file";
 import { onFrame } from "@/ui/ticker";
 import { exactClock } from "@/ui/time";
@@ -21,12 +21,11 @@ const placeLabel = (place: Look["words"]["place"]) => (place === "top" ? t("Top"
 export function WordsPanel() {
   useLocale();
   const desk = useDesk();
-  const { lines, look, setLook } = desk;
-  const [writing, setWriting] = useState(false);
-  if (!lines.length || writing) return <Write done={() => setWriting(false)} />;
+  const { lines, look, setLook, typed } = desk;
+  if (!lines.length || typed !== null) return <Write />;
   return (
     <>
-      <Times write={() => setWriting(true)} />
+      <Times />
       <Group title={t("How the words look")}>
         <Choice
           label={t("Style")}
@@ -63,28 +62,34 @@ function OpenWords() {
   );
 }
 
+/** Where the keyboard goes on when the part of the page it was in is gone. */
+const goOn = (id: string): void => {
+  if (document.activeElement === document.body) document.getElementById(id)?.focus({ preventScroll: true });
+};
+
 /** Pasting and changing the text. Lines that stay the same keep their time. */
-function Write({ done }: { done: () => void }) {
-  const { lines, set, project } = useDesk();
+function Write() {
+  const { lines, set, project, typed, setTyped } = useDesk();
   const id = useId();
-  const [text, setText] = useState(() => lines.map((line) => line.text).join("\n"));
+  const text = typed ?? "";
+  useEffect(() => () => goOn("tap-along"), []);
   const use = () => {
     const sheet = readWords(text);
     set((now) => ({ ...now, lines: keepTimes(lines, sheet.lines) }));
-    done();
+    setTyped(null);
   };
   return (
     <Group title={lines.length ? t("Change the words") : t("Words in time")} note={lines.length ? t("Lines that stay the same keep their time.") : t("Paste the words, one row for each line. Then play the song and tap along.")}>
       <label className="hidden" htmlFor={id} translate="no">
         {t("Words of the song")}
       </label>
-      <textarea id={id} className="write" dir="auto" rows={11} value={text} placeholder={t("Paste the words here")} data-user-content="" onChange={(event) => setText(event.currentTarget.value)} />
+      <textarea id={id} className="write" dir="auto" rows={11} value={text} placeholder={t("Paste the words here")} data-user-content="" onChange={(event) => setTyped(event.currentTarget.value)} />
       <div className="buttons">
         <button type="button" className="button" onClick={use} disabled={!text.trim() && !lines.length}>
           {t("Use these words")}
         </button>
         {lines.length ? (
-          <button type="button" className="button button-quiet" onClick={done}>
+          <button type="button" className="button button-quiet" onClick={() => setTyped(null)}>
             {t("Cancel")}
           </button>
         ) : null}
@@ -101,9 +106,9 @@ function Write({ done }: { done: () => void }) {
   );
 }
 
-function Times({ write }: { write: () => void }) {
+function Times() {
   const desk = useDesk();
-  const { lines, sung, set, seconds, song } = desk;
+  const { lines, sung, set, seconds, song, setTyped } = desk;
   const list = useRef<HTMLOListElement>(null);
   const [chosen, setChosen] = useState(-1);
   const open = lines.filter((line) => line.at === null).length;
@@ -125,10 +130,10 @@ function Times({ write }: { write: () => void }) {
   return (
     <Group title={t("Words in time")} note={open ? plural(open, "{count} line has no time yet.", "{count} lines have no time yet.") : undefined}>
       <div className="buttons">
-        <button type="button" className="button" onClick={() => startTapping(desk, "line")} disabled={!song}>
+        <button type="button" id="tap-along" className="button" onClick={() => startTapping(desk, "line")} disabled={!song}>
           {t("Tap along")}
         </button>
-        <button type="button" className="button button-quiet" onClick={write}>
+        <button type="button" className="button button-quiet" onClick={() => setTyped(textOf(lines))}>
           {t("Change the words")}
         </button>
       </div>
@@ -182,8 +187,7 @@ function Times({ write }: { write: () => void }) {
         <legend translate="no">{t("Move all times")}</legend>
         {[-0.5, -0.1, 0.1, 0.5].map((by) => (
           <button key={by} type="button" className="chip" dir="ltr" onClick={() => change((all) => shifted(all, by))}>
-            {by < 0 ? "−" : "+"}
-            {Math.abs(by)} s
+            {t("{count} s", { count: `${by < 0 ? "−" : "+"}${Math.abs(by)}` })}
           </button>
         ))}
       </fieldset>
@@ -209,6 +213,8 @@ export function TapPad() {
     pad.current?.focus({ preventScroll: true });
     // On a phone the whole pad has to be under the thumb.
     pad.current?.closest(".studio")?.scrollIntoView({ block: "end" });
+    // Not to a button: one more tap out of habit would press it.
+    return () => goOn("panel");
   }, []);
   if (!tapping) return null;
   const { lines, cursor, each } = tapping;

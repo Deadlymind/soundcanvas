@@ -9,6 +9,8 @@ export const wordStyles = ["follow", "single", "roll"] as const;
 export const places = ["top", "middle", "bottom"] as const;
 export const effects = ["none", "flash", "zoom", "both"] as const;
 export const creditPlaces = ["corner", "centre", "hidden"] as const;
+/** Which beats do something: every one, every second, third or fourth. */
+export const everies = [1, 2, 3, 4] as const;
 
 export type Look = {
   style: StyleName;
@@ -20,7 +22,7 @@ export type Look = {
   dust: boolean;
   credits: (typeof creditPlaces)[number];
   words: { style: (typeof wordStyles)[number]; size: number; place: (typeof places)[number] };
-  beat: { effect: (typeof effects)[number]; strength: number; every: 1 | 2 | 4 };
+  beat: { effect: (typeof effects)[number]; strength: number; every: (typeof everies)[number] };
   /** What happens to an own picture behind the show: all in per cent. */
   backdrop: { dim: number; blur: number; x: number; y: number };
 };
@@ -75,7 +77,7 @@ export function lookFrom(value: unknown): Look {
     beat: {
       effect: oneOf(beat.effect, effects, firstLook.beat.effect),
       strength: within(beat.strength, limits.strength, firstLook.beat.strength),
-      every: oneOf(beat.every, [1, 2, 4] as const, firstLook.beat.every),
+      every: oneOf(beat.every, everies, firstLook.beat.every),
     },
     backdrop: {
       dim: within(backdrop.dim, limits.dim, firstLook.backdrop.dim),

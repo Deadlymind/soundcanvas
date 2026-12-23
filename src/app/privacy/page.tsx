@@ -1,3 +1,4 @@
+import { DesignNote } from "@/design/DesignSwitch";
 import { ForgetWork } from "../ForgetWork";
 import { pageMetadata } from "../meta";
 import "../pages.css";
@@ -22,7 +23,8 @@ export default function Page() {
           </section>
           <section>
             <h2>What the server sees</h2>
-            <p>The pages come from a web host, which sees the address of your connection like every website does. SoundCanvas adds no analytics, no cookies and no advertising.</p>
+            <p>The pages come from a web host, which sees the address of your connection like every website does. SoundCanvas adds no analytics, no advertising and no tracking cookies.</p>
+            <DesignNote />
           </section>
           <section>
             <h2>Files for other Loadout apps</h2>

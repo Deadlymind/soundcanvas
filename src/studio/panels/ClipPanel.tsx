@@ -18,6 +18,7 @@ export function ClipPanel() {
   const change = (part: Partial<Clip>, held: "start" | "end" = "end", label?: string) => set((now) => ({ ...now, clip: fitClip({ ...clip, ...part }, seconds, held) }), label);
   const length = clip.end - clip.start;
   const whole = clip.start === 0 && clip.end >= seconds;
+  const least = Math.min(shortest, seconds);
   return (
     <>
       <Group title={t("Shape")}>
@@ -38,9 +39,9 @@ export function ClipPanel() {
       </Group>
       <Group title={t("Part of the song")}>
         <div className="times">
-          <TimeField label={t("Start")} value={clip.start} max={seconds - shortest} onChange={(start) => change({ start }, "start", "clip-start")} />
-          <TimeField label={t("End")} value={clip.end} min={shortest} max={seconds} onChange={(end) => change({ end }, "end", "clip-end")} />
-          <TimeField label={t("Length")} value={length} min={shortest} max={seconds - clip.start} onChange={(next) => change({ end: clip.start + next }, "end", "clip-length")} />
+          <TimeField label={t("Start")} value={clip.start} max={seconds - least} onChange={(start) => change({ start }, "start", "clip-start")} />
+          <TimeField label={t("End")} value={clip.end} min={least} max={seconds} onChange={(end) => change({ end }, "end", "clip-end")} />
+          <TimeField label={t("Length")} value={length} min={least} max={seconds - clip.start} onChange={(next) => change({ end: clip.start + next }, "end", "clip-length")} />
         </div>
         <div className="buttons">
           <button type="button" className="chip" onClick={() => cutHere(desk, "start")} disabled={!song}>
@@ -60,7 +61,7 @@ export function ClipPanel() {
               </button>
             ))}
         </div>
-        <p className="hint">{t("The best part is the loudest one. It starts on a beat.")}</p>
+        <p className="hint">{song && !song.analysis.beats.times.length ? t("The best part is the loudest one.") : t("The best part is the loudest one. It starts on a beat.")}</p>
       </Group>
       <Group title={t("Fades")}>
         <Slider label={t("Fade in")} value={clip.fadeIn} min={0} max={Math.min(10, Math.floor(length * 5) / 10)} step={0.1} unit="s" onChange={(fadeIn) => change({ fadeIn }, "end", "fade-in")} />

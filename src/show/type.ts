@@ -15,6 +15,14 @@ export function setFont(c: Canvas, weight: number, size: number, family: string)
   c.font = `${Math.round(weight)} ${Math.max(1, size).toFixed(2)}px ${family}`;
 }
 
+let segmenter: Intl.Segmenter | undefined;
+/** The signs of a text as a reader counts them: an accent, a flag or a family stays in one piece. */
+export function signsOf(text: string): string[] {
+  if (typeof Intl.Segmenter === "undefined") return [...text];
+  segmenter ??= new Intl.Segmenter(undefined, { granularity: "grapheme" });
+  return Array.from(segmenter.segment(text), ({ segment }) => segment);
+}
+
 export type Placed = { text: string; index: number; x: number; width: number };
 export type Row = { words: Placed[]; width: number };
 
@@ -57,6 +65,17 @@ export function rowsOf(c: Canvas, words: readonly string[], width: number, space
     }
   }
   return rows;
+}
+
+/** The rows of a line at the wanted size, or as much smaller as its longest word needs to stay inside. */
+export function rowsWithin(c: Canvas, words: readonly string[], spaced: boolean, width: number, type: { weight: number; size: number; family: string }): { size: number; rows: Row[] } {
+  setFont(c, type.weight, type.size, type.family);
+  const widest = words.reduce((most, word) => Math.max(most, c.measureText(word).width), 0);
+  if (widest <= width) return { size: type.size, rows: rowsOf(c, words, width, spaced) };
+  // A hair less, because letters do not shrink by exactly the same share.
+  const size = type.size * (width / widest) * 0.99;
+  setFont(c, type.weight, size, type.family);
+  return { size, rows: rowsOf(c, words, width, spaced) };
 }
 
 /** The biggest size at which the words fit into the box, and the rows they make there. */

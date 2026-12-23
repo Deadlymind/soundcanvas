@@ -1,7 +1,7 @@
 import { mix } from "../colour";
 import { clamp, type Frame } from "../frame";
 import { sung, unitsOf } from "../words";
-import { directionOf, fitRows, isJoined, setFont } from "../type";
+import { directionOf, fitRows, isJoined, setFont, signsOf } from "../type";
 
 const heaviest = 880;
 
@@ -22,7 +22,7 @@ export function letters({ c, h, base, cx, cy, room, t, levels, bass, main, secon
   const rtl = directionOf(text) === "rtl";
   const pitch = size * 1.34;
   const top = cy - ((rows.length - 1) * pitch) / 2 + size * 0.36;
-  const total = joined ? units.length : units.reduce((sum, unit) => sum + [...unit].length, 0);
+  const total = joined ? units.length : units.reduce((sum, unit) => sum + signsOf(unit).length, 0);
   const now = levels(Math.max(12, Math.min(48, total)));
   let place = 0;
   c.textAlign = "center";
@@ -34,7 +34,7 @@ export function letters({ c, h, base, cx, cy, room, t, levels, bass, main, secon
       const start = rtl ? cx + row.width / 2 - word.x - word.width : cx - row.width / 2 + word.x;
       const part = singing ? sung(singing, word.index, t) : 1;
       const waiting = singing !== undefined && part === 0;
-      const shapes = joined ? [word.text] : [...word.text];
+      const shapes = joined ? [word.text] : signsOf(word.text);
       setFont(c, heaviest, size, fonts.display);
       const widths = shapes.map((shape) => c.measureText(shape).width);
       const scale = word.width / Math.max(1, widths.reduce((sum, wide) => sum + wide, 0));

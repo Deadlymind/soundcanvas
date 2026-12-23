@@ -1,13 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { bitrateFor, levelFor, shapeNames, sizeOf } from "./formats";
 import { mp4 } from "./mp4";
-import { type Film, join, opusHead, type Sample, textBytes } from "./samples";
+import { type Film, join, opusHead, type Parts, type Sample, textBytes } from "./samples";
 import { webm, withLength } from "./webm";
 
 const data = (size: number, value: number) => new Uint8Array(size).fill(value);
 /** Two seconds of pictures at 30 a second, and sound in pieces of 20 milliseconds. */
-const pictures: Sample[] = Array.from({ length: 60 }, (_, i) => ({ data: data(100 + i, 1), time: Math.round((i * 1e6) / 30), duration: 33_333, key: i % 30 === 0 }));
-const pieces: Sample[] = Array.from({ length: 100 }, (_, i) => ({ data: data(40, 2), time: i * 20_000, duration: 20_000, key: true }));
+const pictures = Array.from({ length: 60 }, (_, i) => ({ data: data(100 + i, 1), size: 100 + i, time: Math.round((i * 1e6) / 30), duration: 33_333, key: i % 30 === 0 })) satisfies Sample[];
+const pieces = Array.from({ length: 100 }, (_, i) => ({ data: data(40, 2), size: 40, time: i * 20_000, duration: 20_000, key: true })) satisfies Sample[];
+/** The whole file, when all of its parts lie in the memory. */
+const whole = (parts: Parts) => join(parts as Uint8Array[]);
 const film = (codec: "avc" | "vp9"): Film => ({
   seconds: 2,
   title: "Käse & Tee",
@@ -40,7 +42,7 @@ const find = (list: Box[], path: string): Box => {
 };
 
 describe("an MP4 file", () => {
-  const bytes = join(mp4(film("avc")));
+  const bytes = whole(mp4(film("avc")));
   const view = new DataView(bytes.buffer);
   const all = boxes(bytes);
 
@@ -91,8 +93,16 @@ describe("an MP4 file", () => {
     const [a, b, c, ...rest] = pictures;
     // The encoder gives a later picture first, because the ones between need it.
     mixed.video = { ...mixed.video, samples: [a, c, b, ...rest] };
-    const table = find(boxes(join(mp4(mixed))), "moov/trak/mdia/minf/stbl");
+    const table = find(boxes(whole(mp4(mixed))), "moov/trak/mdia/minf/stbl");
     expect(table.inside.map(({ type }) => type)).toContain("ctts");
+  });
+
+  it("is the same when its pictures lie in Blobs", async () => {
+    for (const [codec, write, wanted] of [["avc", mp4, bytes], ["vp9", webm, whole(webm(film("vp9")))]] as const) {
+      const away = film(codec);
+      away.video = { ...away.video, samples: pictures.map((one) => ({ ...one, data: new Blob([one.data]) })) };
+      expect(new Uint8Array(await new Blob(write(away)).arrayBuffer()), codec).toEqual(wanted);
+    }
   });
 
   it("refuses what an MP4 file cannot hold", () => {
@@ -119,7 +129,7 @@ function elements(bytes: Uint8Array, from: number, to: number): Element[] {
 }
 
 describe("a WebM file", () => {
-  const bytes = join(webm(film("vp9")));
+  const bytes = whole(webm(film("vp9")));
   const view = new DataView(bytes.buffer);
   const [head, segment] = elements(bytes, 0, bytes.length);
   const parts = elements(bytes, segment.body, segment.end);
@@ -176,7 +186,7 @@ describe("the file of a browser's own recorder", () => {
   });
 
   it("is left alone when it is something else", () => {
-    for (const other of [new Uint8Array(0), data(40, 0), data(40, 255), join(mp4(film("avc")))]) expect(withLength(other, 2)).toBe(other);
+    for (const other of [new Uint8Array(0), data(40, 0), data(40, 255), whole(mp4(film("avc")))]) expect(withLength(other, 2)).toBe(other);
   });
 });
 

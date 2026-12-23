@@ -8,8 +8,11 @@ import { type ShapeName, shapeNames } from "../video/formats";
 
 export type Clip = { start: number; end: number; fadeIn: number; fadeOut: number };
 export type Project = {
-  /** The files of the song and the picture are kept beside the project, under these ids. */
-  song: { id: string; name: string };
+  /**
+   * The files of the song and the picture are kept beside the project, under these ids.
+   * How long the song is stands here as well, for the day its file is missing.
+   */
+  song: { id: string; name: string; seconds?: number };
   picture: { id: string; name: string } | null;
   /** Without an own title the one of the song is shown. An empty one is a choice, too. */
   title?: string;
@@ -52,12 +55,14 @@ const tenth = (value: number) => Math.round(value * 100) / 100;
 
 /** Puts start and end into the song and keeps them apart. `held` is the end that was moved. */
 export function fitClip(clip: Clip, seconds: number, held: "start" | "end" = "end"): Clip {
-  const whole = Math.max(shortest, seconds);
-  let start = Math.max(0, Math.min(whole - shortest, clip.start));
-  let end = Math.max(shortest, Math.min(whole, clip.end));
-  if (end - start < shortest) {
-    if (held === "start") start = end - shortest;
-    else end = start + shortest;
+  const whole = Math.max(0.05, seconds);
+  // A song may be shorter than that. Then all of it is the clip.
+  const least = Math.min(shortest, whole);
+  let start = Math.max(0, Math.min(whole - least, clip.start));
+  let end = Math.max(least, Math.min(whole, clip.end));
+  if (end - start < least) {
+    if (held === "start") start = end - least;
+    else end = start + least;
   }
   const length = end - start;
   const fadeIn = Math.max(0, Math.min(clip.fadeIn, length));
@@ -95,10 +100,12 @@ const reference = (value: unknown) => {
 export function projectFrom(value: unknown): Project {
   const from = object(value);
   const clip = object(from.clip);
+  const song = reference(from.song);
+  const long = seconds(object(from.song).seconds);
   const title = text(from.title, 80);
   const artist = text(from.artist, 80);
   return {
-    song: reference(from.song) ?? firstProject.song,
+    song: song ? { ...song, ...(long ? { seconds: long } : {}) } : firstProject.song,
     picture: reference(from.picture),
     ...(title !== undefined ? { title } : {}),
     ...(artist !== undefined ? { artist } : {}),
@@ -109,3 +116,8 @@ export function projectFrom(value: unknown): Project {
     pace: from.pace === 0.5 || from.pace === 2 ? from.pace : 1,
   };
 }
+
+/** More than any song has. Something longer was pasted by mistake, and would be written again with every key. */
+const longestText = 200_000;
+/** The draft also holds the words somebody is still writing. */
+export const typedFrom = (value: unknown): string | null => text(object(value).typed, longestText) ?? null;

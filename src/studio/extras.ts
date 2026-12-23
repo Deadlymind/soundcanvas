@@ -1,6 +1,6 @@
 // The smaller things to take home: one picture, the sound, and the words.
 import { t } from "@/i18n";
-import { fileName, save, toast } from "@/kit";
+import { fileName, picture, save, toast } from "@/kit";
 import { player } from "@/sound/player";
 import { wavOf } from "@/sound/wav";
 import { fadeAt } from "@/show/show";
@@ -32,9 +32,13 @@ export async function pictureFile(desk: Desk, lines = 1080): Promise<Takeaway> {
   const c = canvas.getContext("2d", { alpha: false });
   if (!c) return failed();
   desk.paint(c, width, height, player.time);
-  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
-  canvas.width = 0;
-  return blob ? { blob, name: nameFor(desk, "png") } : failed();
+  try {
+    return { blob: await picture(canvas), name: nameFor(desk, "png") };
+  } catch {
+    return failed();
+  } finally {
+    canvas.width = 0;
+  }
 }
 
 /** The sound of the clip, with its fades. */

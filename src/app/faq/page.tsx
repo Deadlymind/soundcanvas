@@ -12,6 +12,7 @@ const questions = [
   ["Where are my files processed?", "On your device, inside this browser tab. There is no server that could receive them, and it works without a connection once it has been opened."],
   ["Can I use my own words?", "Yes. Paste them and tap along, or open an .lrc, .srt or .vtt file. Files with a time for each word work too. Words that are stored in the song file come along by themselves."],
   ["The beat is wrong. What can I do?", "Open Beat in the editor and choose half or double time. Songs without a steady beat still move with their tones and loudness."],
+  ["Can the pictures harm people with epilepsy?", "Fast flicker can, in any video. The flash of the beat never comes more than twice a second. The shows themselves follow the song, and with loud, fast drums Columns, Scope, Orbit and Record can flicker more often than that. Terrain, Mirage and Fireworks stay calmer, and so does every show with a lower sensitivity. SoundCanvas does not test a finished video for this."],
   ["May I publish the video?", "The video is yours. For the music you need the rights, as with any other video. The sample song and its words may be used freely."],
 ] as const;
 

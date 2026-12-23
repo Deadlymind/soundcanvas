@@ -70,24 +70,34 @@ const kept = async (key: string, id: string) => (await filesUnder(key).catch(() 
 /** What did not fit on this device. Nobody tries that again with every change. */
 const tooLarge = new Set<string>();
 
+/** One after the other, also among several tabs. Where a browser has no locks, the tabs have to do without. */
+let last: Promise<unknown> = Promise.resolve();
+function inTurn(act: () => Promise<void>): Promise<unknown> {
+  if ("locks" in navigator) return navigator.locks.request("soundcanvas-files", act);
+  last = last.then(act, act);
+  return last;
+}
+
 /**
  * Keeps the files that are used here beside the drafts, and throws away those that no draft
  * names any more: another tab may have a draft of its own. Says whether the song had room.
  */
 export async function keepFiles(song: string, picture: string): Promise<boolean> {
-  // One after the other, also among several tabs: each of them reads the lists before it writes them.
-  await navigator.locks.request("soundcanvas-files", async () => {
+  // Each of them reads the lists before it writes them.
+  await inTurn(async () => {
     const drafts = await Promise.all(draftNames.map((name) => readKey<{ value: unknown }>(name)));
     const projects = drafts.flatMap((draft) => (draft ? [projectFrom(draft.value)] : []));
     const named = new Set([song, picture, ...projects.flatMap((project) => [project.song.id, project.picture?.id])]);
     for (const [key, file] of [[songKey, songFiles.get(song)], [pictureKey, pictureFiles.get(picture)]] as const) {
       const before = await filesUnder(key);
       const after = before.filter(({ id }) => named.has(id));
-      const fresh = file && !tooLarge.has(file.id) && !after.some(({ id }) => id === file.id) ? file : undefined;
+      // A song that was missing keeps its place, also with another file.
+      const same = file && after.find(({ id }) => id === file.id);
+      const fresh = file && !tooLarge.has(file.id) && !(same?.name === file.name && same.file.size === file.file.size) ? file : undefined;
       if (!fresh && after.length === before.length) continue;
       if (!fresh) await (after.length ? writeKey(key, after) : removeKey(key));
       // Where there is no room for more than one, the newest counts.
-      else await writeKey(key, [fresh, ...after]).catch(() => writeKey(key, [fresh]).catch(() => tooLarge.add(fresh.id)));
+      else await writeKey(key, [fresh, ...after.filter((one) => one !== same)]).catch(() => writeKey(key, [fresh]).catch(() => tooLarge.add(fresh.id)));
     }
   });
   return !tooLarge.has(song);

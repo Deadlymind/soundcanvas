@@ -73,7 +73,7 @@ export function ExportDialog({ open, close }: { open: boolean; close: () => void
 
 function Choose({ failed }: { failed: boolean }) {
   const desk = useDesk();
-  const { project, clip, song } = desk;
+  const { project, clip, song, missing } = desk;
   const [wish, setWish] = useState(wishBefore);
   const size = useMemo(() => ({ ...sizeOf(project.shape, wish.lines), fps: wish.fps }), [project.shape, wish.lines, wish.fps]);
   // What the browser can make. The last answer stays until the next one is there, or the window would jump.
@@ -150,7 +150,7 @@ function Choose({ failed }: { failed: boolean }) {
         <span>{t("up to {size}", { size: readableSize(weightOf(size, seconds)) })}</span>
       </p>
       <button type="button" className="button export-go" disabled={!song || !format || answer?.size !== size} onClick={() => format && void make(desk, format, size)}>
-        {song ? t("Export video") : t("The song is not ready yet")}
+        {song ? t("Export video") : missing ? t("Open the song first") : t("The song is not ready yet")}
       </button>
       <Others lines={wish.lines} />
     </>
@@ -249,7 +249,7 @@ function Working({ work }: { work: Extract<Work, { state: "working" }> }) {
 
 function Done({ work: { file, address, seconds, width, height } }: { work: Extract<Work, { state: "done" }> }) {
   const [again, setAgain] = useState(false);
-  const facts = { size: readableSize(file.size), time: seconds < 60 ? `${Math.max(1, Math.round(seconds))} s` : clock(seconds) };
+  const facts = { size: readableSize(file.size), time: seconds < 59.5 ? t("{count} s", { count: Math.max(1, Math.round(seconds)) }) : clock(seconds) };
   const canShare = typeof navigator.canShare === "function" && navigator.canShare({ files: [file] });
   return (
     <>

@@ -72,7 +72,7 @@ function fromLrc(text: string): Sheet {
   let shift = 0;
   let title: string | undefined;
   let artist: string | undefined;
-  for (const row of text.split(/\r?\n/)) {
+  for (const row of text.split("\n")) {
     const tag = /^\s*\[(ti|ar|offset):(.*)\]\s*$/i.exec(row);
     if (tag) {
       const value = tag[2].trim();
@@ -117,25 +117,36 @@ function fromLrc(text: string): Sheet {
 
 const signs: Record<string, string> = { amp: "&", lt: "<", gt: ">", nbsp: " ", quot: '"', "#39": "'" };
 
-/** SubRip and WebVTT: blocks with a line "from --> to" and the text below it. */
+/** "from --> to", as SubRip and WebVTT write it. */
+const cue = /^\s*(\d{1,3}:[\d:.,]+)\s*-->\s*(\d{1,3}:[\d:.,]+)/;
+
+/** SubRip and WebVTT: a line with two times, and below it the text up to an empty line or the next cue. */
 function fromCaptions(text: string): Sheet {
-  const lines: TimedLine[] = [];
-  for (const block of text.replace(/\r/g, "").split(/\n{2,}/)) {
-    const rows = block.split("\n");
-    const at = rows.findIndex((row) => row.includes("-->"));
-    if (at < 0) continue;
-    const [from, to] = rows[at].split("-->").map(secondsOf);
-    const { text: words, words: moments } = taggedWords(rows.slice(at + 1).join(" ").replace(/\{\\[^}]*\}/g, ""));
-    if (from === null || !words) continue;
-    const plain = words.replace(/&(amp|lt|gt|nbsp|quot|#39);/g, (_, sign: string) => signs[sign]).trim();
-    lines.push({ text: plain, at: round(from), ...(to !== null && to > from ? { end: round(to) } : {}), ...(moments ? { words: moments } : {}) });
+  const cues: { from: number; to: number | null; rows: string[] }[] = [];
+  /** Where the next row belongs. After an empty line that is nowhere: numbers, names and notes stand there. */
+  let open: string[] | undefined;
+  for (const row of text.split("\n")) {
+    const times = cue.exec(row);
+    if (times) {
+      // Without an empty line in between, the number of this cue was taken for a line of the one before.
+      if (open?.length && /^\s*\d+\s*$/.test(open[open.length - 1])) open.pop();
+      open = [];
+      const from = secondsOf(times[1]);
+      if (from !== null) cues.push({ from, to: secondsOf(times[2]), rows: open });
+    } else if (row.trim()) open?.push(row);
+    else if (open?.length) open = undefined;
   }
+  const lines = cues.flatMap(({ from, to, rows }): TimedLine[] => {
+    const { text: words, words: moments } = taggedWords(rows.join(" ").replace(/\{\\[^}]*\}/g, "").replace(/<br\s*\/?>/gi, " "));
+    const plain = words.replace(/&(amp|lt|gt|nbsp|quot|#39);/g, (_, sign: string) => signs[sign]).trim();
+    return plain ? [{ text: plain, at: round(from), ...(to !== null && to > from ? { end: round(to) } : {}), ...(moments ? { words: moments } : {}) }] : [];
+  });
   return { lines: lines.sort((a, b) => a.at - b.at) };
 }
 
 const fromPlain = (text: string): Sheet => ({
   lines: text
-    .split(/\r?\n/)
+    .split("\n")
     .map((row) => row.replace(/\s+/g, " ").trim())
     // Lyric pages like to mark the parts of a song: "[Chorus]". Nobody sings that.
     .filter((row) => row && !/^\[[^\]]*\]$/.test(row))
@@ -148,10 +159,14 @@ export const longestLine = 300;
 
 /** Reads words from any of the usual files, or from plain text with one line for each line. */
 export function readWords(text: string): Sheet {
-  const clean = text.replace(/^\ufeff/, "");
-  const sheet = /^\s*\[\d{1,3}:\d{1,2}/m.test(clean) ? fromLrc(clean) : clean.includes("-->") ? fromCaptions(clean) : fromPlain(clean);
+  // Windows ends a line with two signs, old Macs did it with the other one alone.
+  const clean = text.replace(/^\ufeff/, "").replace(/\r\n?|[\u0085\u2028\u2029]/g, "\n");
+  const sheet = /^\s*\[\d{1,3}:\d{1,2}/m.test(clean) ? fromLrc(clean) : new RegExp(cue, "m").test(clean) ? fromCaptions(clean) : fromPlain(clean);
   return { ...sheet, lines: sheet.lines.slice(0, mostLines).map((line) => (line.text.length > longestLine ? { text: line.text.slice(0, longestLine), at: line.at } : line)) };
 }
+
+/** The words alone, one row for each line. */
+export const textOf = (lines: readonly Line[]): string => lines.map((line) => line.text).join("\n");
 
 /** New text for the same song: lines that stay as they are keep their times. */
 export function keepTimes(before: readonly Line[], after: readonly Line[]): Line[] {

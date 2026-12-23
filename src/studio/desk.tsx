@@ -10,25 +10,33 @@ import { Issue } from "@/sound/issue";
 import { player } from "@/sound/player";
 import { songSeconds } from "@/sound/score";
 import { blurred } from "@/show/backdrop";
+import type { Glow } from "@/show/flash";
 import { type Look, looksFrom, type StyleName, styleNames } from "@/show/look";
 import { sampleNotes } from "@/show/notes";
 import { sampleLines } from "@/show/sample-words";
 import { artistOf, sampleMoment, sceneOf, titleOf } from "@/show/scene";
 import { drawFilm, type Picture } from "@/show/show";
-import { type Cursor, type Line, readWords, singingTimes, type SungLine, timedOf } from "@/show/words";
-import { decodeText } from "@/show/words-file";
+import { type Cursor, keepLater, keepTimes, type Line, readWords, singingTimes, type SungLine, textOf, timedOf } from "@/show/words";
+import { decodeFile } from "@/show/words-file";
 import { canvasFonts } from "@/ui/fonts";
-import { tell } from "@/ui/tell";
+import { issueOf, tell } from "@/ui/tell";
 import { useLocale } from "@/use-locale";
 import { type ShapeName, shapeNames } from "@/video/formats";
 import { addPicture, bringPicture, bringSong, coverOf, keepFiles, keepSong, pictureInHand, songInHand } from "./media";
-import { type Clip, draftName, draftVersion, firstProject, fitClip, type Project, projectFrom } from "./project";
+import { type Clip, draftName, draftVersion, firstProject, fitClip, type Project, projectFrom, typedFrom } from "./project";
 import { fromShelf, shelveAll } from "./shelf";
 
 export const panelNames = ["show", "words", "beat", "backdrop", "clip"] as const;
 export type PanelName = (typeof panelNames)[number];
-/** Timing by tapping. Nothing of it is part of the project until it is done. */
-export type Tapping = { lines: Line[]; cursor: Cursor; each: "line" | "word" };
+/** Timing by tapping. It becomes a step of the project when it is done. The draft has every tap at once. */
+export type Tapping = {
+  lines: Line[];
+  cursor: Cursor;
+  each: "line" | "word";
+  /** The lines as they were before the first tap, and whether the clip was repeated then. */
+  begun: readonly Line[];
+  loop: boolean;
+};
 type Change = (now: Project) => Project;
 
 export type Desk = {
@@ -51,6 +59,8 @@ export type Desk = {
   seconds: number;
   /** The song that is being read, and how far it is from 0 to 1. The sample has no name. */
   busy: { name: string; part: number } | null;
+  /** Why the song of this project is not here. Everything else stays as it is until it is opened again. */
+  missing?: Issue;
   picture?: Picture;
   title: string;
   artist: string;
@@ -59,12 +69,15 @@ export type Desk = {
   beats?: Beats;
   clip: Clip;
   /** Draws the picture of the video for a moment of the song. */
-  paint: (c: CanvasRenderingContext2D, w: number, h: number, time: number) => void;
+  paint: (c: CanvasRenderingContext2D, w: number, h: number, time: number, glow?: Glow) => void;
 
   panel: PanelName;
   setPanel: (panel: PanelName) => void;
   tapping: Tapping | null;
   setTapping: (tapping: Tapping | null) => void;
+  /** The words that are being written, before they are used. */
+  typed: string | null;
+  setTyped: (typed: string | null) => void;
   openFiles: (files: readonly File[]) => void;
   openSong: (file: File) => Promise<void>;
   openPicture: (file: File) => Promise<void>;
@@ -95,16 +108,23 @@ function withSong(now: Project, { id, name, seconds, lines }: Facts): Project {
   const { title: _, artist: __, ...rest } = now;
   // Words that have not been timed yet were probably waiting for this song.
   const waiting = now.lines?.length && now.lines.every((line) => line.at === null);
-  return { ...rest, song: { id, name }, lines: id === sampleId ? null : waiting ? now.lines : lines, clip: fitClip({ ...now.clip, start: 0, end: seconds }, seconds), pace: 1 };
+  return { ...rest, song: { id, name, seconds }, lines: id === sampleId ? null : waiting ? now.lines : lines, clip: fitClip({ ...now.clip, start: 0, end: seconds }, seconds), pace: 1 };
 }
 const withSample = (now: Project): Project => withSong(now, { ...firstProject.song, seconds: songSeconds, lines: [] });
+/** The song was missing, and here it is again. All that was made for it goes on. */
+const withFound = (now: Project, { id, name, seconds, lines }: Facts): Project => ({ ...now, song: { id, name, seconds }, lines: now.lines?.length ? now.lines : lines, clip: fitClip(now.clip, seconds) });
 
+/** How long a song must be at least, going by the work on it. For drafts that do not know it. */
+const lengthFrom = ({ clip, lines }: Project): number => Math.max(1, clip.end, ...(lines ?? []).map((line) => (line.end ?? line.words?.at(-1) ?? line.at ?? -2) + 2));
+
+const kinds = ["song", "looks", "picture", "words"] as const;
 /** What a dropped file is. Everything unknown counts as a song, and the decoder says so if it is none. */
-function kindOf({ name, type }: File): "picture" | "words" | "looks" | "song" {
+function kindOf({ name, type }: File): (typeof kinds)[number] {
   if (/^image\//.test(type) || /\.(jpe?g|png|webp|avif|gif|svg)$/i.test(name)) return "picture";
   if (/^text\//.test(type) || /\.(lrc|srt|vtt|txt)$/i.test(name)) return "words";
   return /json$/.test(type) || /\.json$/i.test(name) ? "looks" : "song";
 }
+const isSound = ({ name, type }: File): boolean => /^(audio|video)\//.test(type) || /\.(mp3|m4a|wav|ogg|flac|aac|opus|mp4|webm|mov)$/i.test(name);
 
 /** Words and looks take a few kilobytes. A book opened by mistake would only block the page. */
 async function textIn(file: File): Promise<ArrayBuffer> {
@@ -114,7 +134,7 @@ async function textIn(file: File): Promise<ArrayBuffer> {
 
 export function useDeskState(): Desk {
   const locale = useLocale();
-  const { value, set, undo, redo, canUndo, canRedo, reset } = useHistory<Project>(firstProject);
+  const { value, set, amend, undo, redo, canUndo, canRedo, reset } = useHistory<Project>(firstProject);
   const [trial, setTrial] = useState<Project | null>(null);
   const [over] = useState(takeOver);
   const [song, setSong] = useState<Song>();
@@ -122,27 +142,53 @@ export function useDeskState(): Desk {
   const [busy, setBusy] = useState<Desk["busy"]>({ name: "", part: 0 });
   const [panel, setPanel] = useState<PanelName>("show");
   const [tapping, setTapping] = useState<Tapping | null>(null);
+  const [typed, setTyped] = useState<string | null>(null);
+  /** The song that is not on this device any more. */
+  const [lost, setLost] = useState<{ id: string; why: Issue }>();
   /** The last file wins when several are opened in a hurry. */
   const turn = useRef(0);
   const opening = useRef(false);
   const project = trial ?? value;
-  const latest = useRef(value);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the words of the sample are translated, so they change with the language
+  const lines = useMemo<readonly Line[]>(() => project.lines ?? (project.song.id === sampleId ? sampleLines() : []), [project.lines, project.song.id, locale]);
+
+  // Taps and typed words become a step of the project when they are done. The draft has them from the first one on.
+  const tapped = useMemo(() => (tapping && tapping.lines !== tapping.begun ? keepLater(tapping.lines, lines) : undefined), [tapping, lines]);
+  const written = typed !== null && typed !== textOf(lines) ? typed : null;
+  const work = useMemo(() => (tapped || written !== null ? { ...value, ...(tapped ? { lines: tapped } : {}), ...(written !== null ? { typed: written } : {}) } : value), [value, tapped, written]);
+  const missing = lost?.id === value.song.id && song?.id !== lost.id ? lost.why : undefined;
+  const latest = useRef({ value, lines, tapping, tapped, written, missing });
   useEffect(() => {
-    latest.current = value;
+    latest.current = { value, lines, tapping, tapped, written, missing };
   });
 
-  const touched = value !== firstProject || canUndo || canRedo;
+  // Once there was something to keep, the draft follows every step, also the ones back to the beginning.
+  const [begun, setBegun] = useState(false);
+  const touched = begun || work !== firstProject || canUndo || canRedo;
+  useEffect(() => {
+    if (touched) setBegun(true);
+  }, [touched]);
   const draft = useDraft<unknown>(
     draftName,
-    touched ? value : null,
+    touched ? work : null,
     (stored) => {
       // It may also be the draft of another tab, in the middle of the work.
+      if (latest.current.tapping) player.setLoop(latest.current.tapping.loop);
       setTapping(null);
+      setTyped(typedFrom(stored));
       reset(projectFrom(stored));
     },
     draftVersion,
   );
   const { ready, refused, savedAt } = draft;
+  useEffect(() => {
+    if (!refused || !touched) return;
+    // The line in the bar has no room on a small screen, and whoever closes the page should know.
+    toast.info(t("This browser does not keep drafts"), { id: "refused", duration: 20_000, description: t("Save the video and the words before you close this page.") });
+    const ask = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener("beforeunload", ask);
+    return () => window.removeEventListener("beforeunload", ask);
+  }, [refused, touched]);
 
   // Once, after the draft: what the first page hands over, or what the address asks for.
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs once, when the draft has been read
@@ -171,10 +217,19 @@ export function useDeskState(): Desk {
       return next;
     };
     // Only a draft can be brought back with undo. Without one there is nothing to go back to.
-    if (draft.savedAt === null) reset(change(value));
-    else set(change);
+    const next = change(value);
+    if (draft.savedAt === null) reset(next);
+    else {
+      set(change);
+      if (own && next.song.id !== value.song.id)
+        toast.success(t("Opened {name}", { name: own.title || own.name }), {
+          id: "opened",
+          ...(value.lines?.some((line) => line.at !== null) && next.lines !== value.lines ? { description: t("The words belonged to the song before, so they are gone.") } : {}),
+          action: { label: t("Undo"), onClick: undo },
+        });
+    }
     // The sample opens at its best picture. An own song begins at its beginning.
-    const { song: named, clip } = change(value);
+    const { song: named, clip } = next;
     if (!player.time) player.seek(named.id === sampleId && clip.start <= sampleMoment && sampleMoment < clip.end ? sampleMoment : clip.start);
   }, [ready]);
 
@@ -209,16 +264,17 @@ export function useDeskState(): Desk {
       .catch((cause) => {
         if (!active) return;
         show(null);
-        tell(cause, new Issue("The sample song could not be made on this device.", {}, "Choose a song of your own instead."));
-        if (wanted !== sampleId) set(withSample);
+        // The work on a song that is gone stays as it is. The stage says what is missing.
+        if (wanted === sampleId) tell(cause, new Issue("The sample song could not be made on this device.", {}, "Choose a song of your own instead."));
+        else setLost({ id: wanted, why: issueOf(cause) });
       });
     return () => {
       active = false;
     };
-  }, [wanted, called, ready, set]);
+  }, [wanted, called, ready]);
   const now = song?.id === wanted ? song : undefined;
   const heard = now ?? (wanted === sampleId ? sampleNotes() : undefined);
-  const seconds = now?.analysis.seconds ?? (wanted === sampleId ? songSeconds : Math.max(project.clip.end, 1));
+  const seconds = now?.analysis.seconds ?? (wanted === sampleId ? songSeconds : (project.song.seconds ?? lengthFrom(project)));
   const clip = useMemo(() => fitClip(project.clip, seconds), [project.clip, seconds]);
 
   // The files are kept beside the draft, because they are big and seldom change.
@@ -232,7 +288,7 @@ export function useDeskState(): Desk {
         (room) => setUnkept(room ? "" : wanted),
         () => undefined,
       );
-  }, [wanted, pictureId, ready, refused, savedAt]);
+  }, [wanted, now, pictureId, ready, refused, savedAt]);
   useEffect(() => {
     if (unkept) toast.info(t("This song is too large to be kept in this browser."), { description: t("Open it again next time. Everything else is kept.") });
   }, [unkept]);
@@ -269,8 +325,6 @@ export function useDeskState(): Desk {
     if (now && !(held && player.playing)) player.setRegion({ start, end });
   }, [now, start, end, held]);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the words of the sample are translated, so they change with the language
-  const lines = useMemo<readonly Line[]>(() => project.lines ?? (project.song.id === sampleId ? sampleLines() : []), [project.lines, project.song.id, locale]);
   const shown = tapping?.lines ?? lines;
   const sung = useMemo(() => singingTimes(timedOf(shown)), [shown]);
   // A line that is over when the clip begins, or begins when it is over, would only flicker in the video.
@@ -280,14 +334,14 @@ export function useDeskState(): Desk {
   const artist = project.artist ?? (heard ? artistOf(heard) : "");
   const { look } = project;
   const paint = useCallback<Desk["paint"]>(
-    (c, w, h, time) => drawFilm(c, w, h, sceneOf(heard, look, { fonts: canvasFonts(), clip, title, artist, lines: time < start || time > end ? sung : inClip, ...(beats ? { beats } : {}), ...(backdrop ? { picture: backdrop } : {}) }), time, clip),
+    (c, w, h, time, glow) => drawFilm(c, w, h, sceneOf(heard, look, { fonts: canvasFonts(), clip, title, artist, lines: time < start || time > end ? sung : inClip, glow, ...(beats ? { beats } : {}), ...(backdrop ? { picture: backdrop } : {}) }), time, clip),
     [heard, look, clip, start, end, title, artist, sung, inClip, beats, backdrop],
   );
 
   const setLook = useCallback<Desk["setLook"]>((change, label) => set((project) => ({ ...project, look: { ...project.look, ...change } }), label), [set]);
   const trying = useRef<Project | null>(null);
   const tryOut = useCallback((change: Change) => {
-    trying.current = change(trying.current ?? latest.current);
+    trying.current = change(trying.current ?? latest.current.value);
     setTrial(trying.current);
   }, []);
   const settle = useCallback(
@@ -313,25 +367,57 @@ export function useDeskState(): Desk {
     [set],
   );
 
+  /** Ends the tapping when something else begins. What has been tapped so far counts. */
+  const putTaps = useCallback(() => {
+    const { tapping, tapped } = latest.current;
+    if (!tapping) return;
+    setTapping(null);
+    player.setLoop(tapping.loop);
+    if (tapped) set((project) => ({ ...project, lines: tapped }));
+  }, [set]);
+  /** The same for words that were typed and not used yet: they are one step back. */
+  const putWords = useCallback(() => {
+    putTaps();
+    const { written, lines } = latest.current;
+    setTyped(null);
+    if (written?.trim()) set((project) => ({ ...project, lines: keepTimes(project.lines ?? lines, readWords(written).lines) }));
+  }, [putTaps, set]);
+
   const openSong = useCallback(
     async (file: File) => {
       turn.current += 1;
       const mine = turn.current;
       player.pause();
-      setTapping(null);
+      putTaps();
       opening.current = true;
       try {
-        const next = await songFrom(file, file.name, (part) => {
+        const read = await songFrom(file, file.name, (part) => {
           if (turn.current === mine) setBusy({ name: file.name, part });
         });
         if (turn.current !== mine) return;
-        keepSong(next);
         opening.current = false;
+        setBusy(null);
+        const { value: before, missing } = latest.current;
+        if (missing) {
+          // It takes the place of the one that was gone, so every step of the work goes on with it.
+          const found = { ...read, id: before.song.id };
+          const facts = factsOf(found);
+          keepSong(found);
+          setSong(found);
+          setLost(undefined);
+          amend((project) => withFound(project, facts));
+          toast.success(t("Opened {name}", { name: found.title || file.name }), {
+            id: "opened",
+            description: t("The words, the clip and the title are as they were."),
+            ...(file.name === before.song.name ? {} : { action: { label: t("This is another song"), onClick: () => set((project) => withSong(project, facts)) } }),
+          });
+          return;
+        }
+        const next = read;
+        keepSong(next);
         const facts = factsOf(next);
-        const before = latest.current;
         const after = withSong(before, facts);
         set((project) => withSong(project, facts));
-        setBusy(null);
         const cover = before.picture ? undefined : coverOf(next);
         const useCover = cover ? { action: { label: t("Use its cover"), onClick: () => void openPicture(cover) } } : {};
         const about = after.lines === facts.lines && facts.lines.length
@@ -347,16 +433,16 @@ export function useDeskState(): Desk {
         tell(cause);
       }
     },
-    [set, openPicture],
+    [set, amend, putTaps, openPicture],
   );
 
   const openWords = useCallback(
     async (file: File) => {
       try {
-        const sheet = readWords(decodeText(await textIn(file), locale));
+        const sheet = readWords(decodeFile(await textIn(file), locale));
         if (!sheet.lines.length) throw new Issue("There are no words in {name}.", { name: file.name }, "It opens .lrc, .srt, .vtt and plain text.");
         const timed = sheet.lines.some((line) => line.at !== null);
-        setTapping(null);
+        putWords();
         set((project) => ({
           ...project,
           lines: sheet.lines,
@@ -369,13 +455,13 @@ export function useDeskState(): Desk {
         tell(cause);
       }
     },
-    [set, locale],
+    [set, putWords, locale],
   );
 
   const openLooks = useCallback(
     async (file: File) => {
       try {
-        const looks = looksFrom(decodeText(await textIn(file), locale));
+        const looks = looksFrom(decodeFile(await textIn(file), locale));
         if (!looks.length) throw new Issue("There are no looks in {name}.", { name: file.name }, "Choose a file that was saved with SoundCanvas.");
         await fromShelf();
         const count = shelveAll(looks);
@@ -398,12 +484,16 @@ export function useDeskState(): Desk {
         waiting.current = files;
         return;
       }
-      const [song, looks, picture, words] = (["song", "looks", "picture", "words"] as const).map((kind) => files.find((file) => kindOf(file) === kind));
+      // A folder may bring along files that are none of these. They count as songs, so a real sound goes first.
+      const [songs, looks, pictures, words] = kinds.map((kind) => files.filter((file) => kindOf(file) === kind));
+      const song = songs.find(isSound) ?? songs.at(0);
+      const left = [songs, pictures, words].reduce((sum, some) => sum + Math.max(0, some.length - 1), 0);
       void (async () => {
         if (song) await openSong(song);
-        if (looks) await openLooks(looks);
-        if (picture) await openPicture(picture);
-        if (words) await openWords(words);
+        for (const file of looks) await openLooks(file);
+        if (pictures[0]) await openPicture(pictures[0]);
+        if (words[0]) await openWords(words[0]);
+        if (left) toast.info(plural(left, "{count} file was left out", "{count} files were left out"), { id: "left-out", description: t("A video takes one song, one picture and one file with words.") });
       })();
     },
     [ready, openSong, openLooks, openPicture, openWords],
@@ -417,15 +507,16 @@ export function useDeskState(): Desk {
 
   const bringSample = useCallback(() => {
     player.pause();
-    setTapping(null);
+    putWords();
     set(withSample);
-  }, [set]);
+    toast.success(t("Opened {name}", { name: t("After midnight") }), { id: "opened", action: { label: t("Undo"), onClick: undo } });
+  }, [set, putWords, undo]);
   const startOver = useCallback(() => {
     player.pause();
-    setTapping(null);
+    putWords();
     set({ ...firstProject });
     toast(t("Started over"), { id: "opened", action: { label: t("Undo"), onClick: undo } });
-  }, [set, undo]);
+  }, [set, putWords, undo]);
 
   return {
     project,
@@ -443,6 +534,7 @@ export function useDeskState(): Desk {
     heard,
     seconds,
     busy,
+    missing,
     picture: backdrop,
     title,
     artist,
@@ -455,6 +547,8 @@ export function useDeskState(): Desk {
     setPanel,
     tapping,
     setTapping,
+    typed,
+    setTyped,
     openFiles,
     openSong,
     openPicture,

@@ -2,7 +2,7 @@
 import { mix } from "./colour";
 import { type Canvas, disc, ease } from "./frame";
 import type { Look } from "./look";
-import { directionOf, fitRows, type Row, rowsOf, setFont } from "./type";
+import { directionOf, fitRows, type Row, rowsWithin, setFont } from "./type";
 import { lineAt, type SungLine, sung } from "./words";
 
 export type Overlay = { c: Canvas; w: number; h: number; base: number; look: Look; ground: string; main: string; light: string; ink: string; fonts: { display: string; text: string } };
@@ -31,22 +31,20 @@ export function credits({ c, w, h, base, look, ground, ink, fonts }: Overlay, ti
   c.textAlign = centre ? "center" : right ? "right" : "left";
   c.textBaseline = "alphabetic";
   let y = h - edge;
+  /** One line, as big as wanted or as the room allows. */
+  const write = (text: string, weight: number, wanted: number, family: string, fill: string, rim: number): number => {
+    c.direction = directionOf(text);
+    setFont(c, weight, wanted, family);
+    const size = wanted * Math.min(1, width / Math.max(1, c.measureText(text).width));
+    setFont(c, weight, size, family);
+    put(c, text, x, y, fill, ground, size * rim);
+    return size;
+  };
   if (artist.trim()) {
-    c.direction = directionOf(artist);
-    setFont(c, 500, base * 0.03, fonts.text);
-    put(c, artist, x, y, mix(ground, ink, 0.86), ground, base * 0.008);
+    write(artist, 500, base * 0.03, fonts.text, mix(ground, ink, 0.86), 0.27);
     y -= base * 0.046;
   }
-  if (title.trim()) {
-    c.direction = directionOf(title);
-    let size = base * 0.05;
-    setFont(c, 700, size, fonts.display);
-    const wide = c.measureText(title).width;
-    if (wide > width) size *= width / wide;
-    setFont(c, 700, size, fonts.display);
-    put(c, title, x, y, ink, ground, size * 0.2);
-    y -= size;
-  }
+  if (title.trim()) y -= write(title, 700, base * 0.05, fonts.display, ink, 0.2);
   return h - y;
 }
 
@@ -74,8 +72,8 @@ function follow({ c, w, h, base, look, ground, light, ink, fonts }: Overlay, lin
   const size = (base * 0.064 * look.words.size) / 100;
   const width = Math.min(w * 0.88, base * 1.75);
   const setting = (line: SungLine, scale: number): Setting => {
-    setFont(c, 700, size * scale, fonts.display);
-    return { rows: rowsOf(c, line.units, width, line.spaced), size: size * scale, pitch: size * scale * 1.3, rtl: directionOf(line.text) === "rtl" };
+    const set = rowsWithin(c, line.units, line.spaced, width, { weight: 700, size: size * scale, family: fonts.display });
+    return { ...set, pitch: set.size * 1.3, rtl: directionOf(line.text) === "rtl" };
   };
   const big = setting(first, 1);
   const after = now >= 0 ? lines[next] : undefined;
@@ -149,22 +147,21 @@ function single({ c, w, h, base, look, ground, light, ink, fonts }: Overlay, lin
 function roll({ c, w, h, base, look, ground, light, ink, fonts }: Overlay, lines: readonly SungLine[], t: number, floor: number): void {
   const size = (base * 0.056 * look.words.size) / 100;
   const width = Math.min(w * 0.86, base * 1.6);
-  setFont(c, 700, size, fonts.display);
   const at = lineAt(lines, t);
   const { place } = look.words;
   const middle = place === "top" ? h * 0.27 : place === "middle" ? h * 0.5 : h - floor - base * 0.21;
-  const pitch = size * 1.24;
   const gap = size * 0.62;
   const settings = new Map<number, Setting>();
   const setting = (i: number): Setting => {
     let known = settings.get(i);
     if (!known) {
-      known = { rows: rowsOf(c, lines[i].units, width, lines[i].spaced), size, pitch, rtl: directionOf(lines[i].text) === "rtl" };
+      const set = rowsWithin(c, lines[i].units, lines[i].spaced, width, { weight: 700, size, family: fonts.display });
+      known = { ...set, pitch: set.size * 1.24, rtl: directionOf(lines[i].text) === "rtl" };
       settings.set(i, known);
     }
     return known;
   };
-  const tall = (i: number) => setting(i).rows.length * pitch + gap;
+  const tall = (i: number) => setting(i).rows.length * setting(i).pitch + gap;
   // Between two lines the roll moves on, and it is there when the next one starts.
   const now = Math.max(0, at);
   const coming = lines[now + 1];
@@ -179,10 +176,11 @@ function roll({ c, w, h, base, look, ground, light, ink, fonts }: Overlay, lines
     if (seen <= 0) return;
     const block = setting(i);
     c.globalAlpha = seen;
-    lay(c, w / 2, y - ((block.rows.length - 1) * pitch) / 2 + size * 0.36, block, ({ text, index }, x, line) => {
+    setFont(c, 700, block.size, fonts.display);
+    lay(c, w / 2, y - ((block.rows.length - 1) * block.pitch) / 2 + block.size * 0.36, block, ({ text, index }, x, line) => {
       const lit = i < at || (i === at && sung(lines[i], index, t) > 0.02);
       // A fading line has no rim: two half clear layers would show through each other.
-      put(c, text, x, line, i === at && lit ? light : mix(ground, ink, i === at ? 0.9 : 0.62), ground, seen < 1 ? 0 : size * 0.2);
+      put(c, text, x, line, i === at && lit ? light : mix(ground, ink, i === at ? 0.9 : 0.62), ground, seen < 1 ? 0 : block.size * 0.2);
     });
   };
   c.save();

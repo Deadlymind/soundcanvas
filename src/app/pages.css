@@ -3,6 +3,7 @@
   max-width: 1440px;
   margin-inline: auto;
   padding: clamp(40px, 6vw, 88px) var(--side) clamp(64px, 8vw, 120px);
+  container-type: inline-size;
 }
 .read h1,
 .lost h1 {
@@ -10,6 +11,40 @@
   font-weight: 800;
   line-height: 1.02;
   letter-spacing: calc(-0.045em * var(--tight));
+}
+/*
+  In some languages the name of a page is one long word. --long says how many
+  times its own size it is wide, and that gives the size at which it stays whole.
+*/
+.read h1 {
+  font-size: min(clamp(38px, 6vw, 88px), var(--room, 100cqi) / var(--long, 5));
+}
+.ask:has(.rules) h1:is(:lang(es), :lang(pt), :lang(pl)) {
+  --long: 7.6;
+}
+.ask:has(.rules) h1:lang(de) {
+  --long: 8;
+}
+.ask:has(.rules) h1:lang(fr) {
+  --long: 9.1;
+}
+.ask:has(.rules) h1:lang(uk) {
+  --long: 11.3;
+}
+.ask:has(.rules) h1:lang(ru) {
+  --long: 14.2;
+}
+.ask:has(details) h1:is(:lang(es), :lang(pt), :lang(fr), :lang(it), :lang(uk), :lang(ru)) {
+  --long: 6.8;
+}
+.ask:has(details) h1:lang(nl) {
+  --long: 7.8;
+}
+.ask h1:lang(ja) {
+  --long: 5.8;
+}
+.read > h1:lang(de) {
+  --long: 8.3;
 }
 .read-lead {
   max-width: 60ch;
@@ -96,6 +131,19 @@
   display: grid;
   grid-template-columns: minmax(200px, 4fr) minmax(0, 7fr);
   gap: 28px clamp(24px, 5vw, 80px);
+}
+@media (min-width: 861px) {
+  .ask h1 {
+    --room: (100cqi - clamp(24px, 5vw, 80px)) * 4 / 11;
+  }
+  .ask > div {
+    grid-column: 2;
+  }
+  /* "Конфиденциальность" would become smaller than the headings beside it. It stands above both columns. */
+  .ask:has(.rules) h1:is(:lang(ru), :lang(uk)) {
+    --room: 100cqi;
+    grid-column: 1 / -1;
+  }
 }
 .ask details {
   border-top: 2px solid var(--ink);

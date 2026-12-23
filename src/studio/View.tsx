@@ -4,8 +4,10 @@ import { Camera, Maximize, Pause, Play, Repeat, SkipBack, Volume2, VolumeX } fro
 import { type PointerEvent, type RefObject, useEffect, useRef, useState } from "react";
 import { t } from "@/i18n";
 import { player } from "@/sound/player";
+import { calmGlow } from "@/show/flash";
 import { fadeAt } from "@/show/show";
 import { keepArrows } from "@/ui/keys";
+import { pickFile, songKinds } from "@/ui/pick-file";
 import { onFrame } from "@/ui/ticker";
 import { fineClock } from "@/ui/time";
 import { useCanvas } from "@/ui/use-canvas";
@@ -21,9 +23,10 @@ export const playOrPause = (): void => player.toggle();
 export function View({ frame }: { frame: RefObject<HTMLDivElement | null> }) {
   useLocale();
   const desk = useDesk();
-  const { project, busy, song, picture, panel, tryOut, settle, tapping } = desk;
+  const { project, busy, missing, song, picture, panel, tryOut, settle, tapping } = desk;
   const [x, y] = shapes[project.shape];
-  const canvas = useCanvas((c, w, h) => desk.paint(c, w, h, player.time));
+  const [glow] = useState(() => calmGlow());
+  const canvas = useCanvas((c, w, h) => desk.paint(c, w, h, player.time, glow));
   const outside = useRef<HTMLParagraphElement>(null);
   const { start, end } = desk.clip;
   // Somebody who listens around in the song should know that this will not be in the video.
@@ -89,6 +92,24 @@ export function View({ frame }: { frame: RefObject<HTMLDivElement | null> }) {
           </div>
         ) : null}
       </div>
+      {missing && !busy ? (
+        <div className="view-missing">
+          <p dir="auto" data-user-content="">
+            {project.song.name}
+          </p>
+          <p role="alert" translate="no">
+            {t(missing.text, missing.values)} {missing.advice ? t(missing.advice) : null}
+          </p>
+          <div className="buttons">
+            <button type="button" className="button" onClick={() => pickFile(songKinds, (file) => void desk.openSong(file))}>
+              {t("Open the song")}
+            </button>
+            <button type="button" className="textbutton" onClick={desk.bringSample}>
+              {t("Use the sample song")}
+            </button>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

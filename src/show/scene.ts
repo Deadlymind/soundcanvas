@@ -11,7 +11,7 @@ import type { SungLine } from "./words";
 const quiet = new Ear({ rate: 48_000, length: 0, left: new Float32Array(0) });
 const noBeats: Beats = { tempo: 0, times: new Float32Array(0), force: new Float32Array(0) };
 
-export type Staging = Partial<Pick<Scene, "clip" | "title" | "artist" | "lines" | "beats" | "picture" | "middle" | "bare" | "quiet">> & { fonts: Scene["fonts"] };
+export type Staging = Partial<Pick<Scene, "clip" | "title" | "artist" | "lines" | "beats" | "picture" | "middle" | "bare" | "quiet" | "glow">> & { fonts: Scene["fonts"] };
 
 /** Without a song the show stands still, but it is there. */
 export function sceneOf(song: Heard | undefined, look: Look, staging: Staging): Scene {

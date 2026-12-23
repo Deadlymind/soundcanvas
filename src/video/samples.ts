@@ -1,8 +1,10 @@
 // What the encoders hand over, and what the two file writers take.
 export type Bytes = Uint8Array<ArrayBuffer>;
 
-/** One encoded picture, or one short piece of encoded sound. Times in microseconds. */
-export type Sample = { data: Bytes; time: number; duration: number; key: boolean };
+/** One encoded picture, or one short piece of encoded sound. Times in microseconds. A Blob need not lie in the memory of the page. */
+export type Sample = { data: Bytes | Blob; size: number; time: number; duration: number; key: boolean };
+/** What a file is made of, in order. */
+export type Parts = (Bytes | Blob)[];
 
 export type VideoTrack = {
   codec: "avc" | "vp9" | "vp8";

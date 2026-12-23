@@ -421,7 +421,7 @@ input[type="range"]:disabled {
   inset: calc(var(--top) + 4px) auto auto 12px;
 }
 header.top .top-sheet a {
-  display: block;
+  display: flex;
   padding: 12px 16px;
   font-weight: 600;
   font-size: 17px;
@@ -436,14 +436,12 @@ header.top .top-sheet a {
 .top-sheet a[aria-current] {
   box-shadow: inset 4px 0 0 var(--coral);
 }
-/* Where popovers are unknown they would all stand open. The menu has a mark for that, sending to other apps is left out. */
+/* Where popovers are unknown the menu would always stand open. It has a mark for that. */
 @supports not selector(:popover-open) {
   .top-sheet {
     z-index: 60;
   }
-  .top-sheet:not([data-open]),
-  .k-menu,
-  .button[popovertarget] {
+  .top-sheet:not([data-open]) {
     display: none;
   }
 }
@@ -496,7 +494,7 @@ header.top .top-sheet a {
     width: 28px;
     height: 28px;
   }
-  .top .top-pages {
+  .top :is(.top-pages, .ld-design) {
     display: none;
   }
   .top-menu {

@@ -8,7 +8,7 @@ describe("looks", () => {
     for (const odd of [null, undefined, 7, "look", [], {}, { style: "nothing", colours: ["red"], gain: Number.NaN }]) expect(lookFrom(odd)).toEqual(firstLook);
   });
   it("keeps numbers within their limits", () => {
-    const look = lookFrom({ ...firstLook, gain: 9000, detail: -4, beat: { effect: "flash", strength: 400, every: 3 }, backdrop: { dim: 200 } });
+    const look = lookFrom({ ...firstLook, gain: 9000, detail: -4, beat: { effect: "flash", strength: 400, every: 5 }, backdrop: { dim: 200 } });
     expect([look.gain, look.detail, look.beat.strength, look.beat.every, look.backdrop.dim]).toEqual([200, 24, 100, 1, 95]);
     expect(look.beat.effect).toBe("flash");
   });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Canvas } from "./frame";
-import { directionOf, fitRows, isJoined, rowsOf } from "./type";
+import { directionOf, fitRows, isJoined, rowsOf, rowsWithin, signsOf } from "./type";
 
 /** Every letter is as wide as half the size of the type. */
 const ruler = () => {
@@ -46,6 +46,22 @@ describe("setting type", () => {
     const c = ruler();
     c.font = "700 20px x";
     expect(read(rowsOf(c, words("oh Donaudampfschifffahrtsgesellschaft my dear"), 120, true))).toEqual(["oh", "Donaudampfschifffahrtsgesellschaft", "my dear"]);
+  });
+
+  it("sets a line smaller until its longest word is inside", () => {
+    const type = { weight: 700, size: 20, family: "x" };
+    // 34 letters of 10 pixels each into 170: half the size.
+    const small = rowsWithin(ruler(), words("oh Donaudampfschifffahrtsgesellschaft my dear"), true, 170, type);
+    expect(small.size).toBeGreaterThan(9.8);
+    expect(small.size).toBeLessThanOrEqual(10);
+    expect(Math.max(...small.rows.map((row) => row.width))).toBeLessThanOrEqual(170);
+    expect(rowsWithin(ruler(), words("oh my dear"), true, 170, type)).toMatchObject({ size: 20 });
+  });
+
+  it("keeps together what a reader sees as one sign", () => {
+    expect(signsOf("né👨‍👩‍👧🇩🇪!")).toEqual(["n", "é", "👨‍👩‍👧", "🇩🇪", "!"]);
+    expect(signsOf("e\u0301a")).toEqual(["e\u0301", "a"]);
+    expect(signsOf("")).toEqual([]);
   });
 
   it("finds the biggest size that fits, and breaks at the same words at every scale", () => {

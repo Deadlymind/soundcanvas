@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { isSpaced, keepLater, keepTimes, type Line, lineAt, longestLine, lrcOf, lrcTime, mostLines, moveLine, readWords, shifted, singingTimes, srtOf, sung, tap, timedOf, unitsOf } from "./words";
-import { decodeText } from "./words-file";
+import { decodeFile, decodeText } from "./words-file";
 
 describe("reading words", () => {
   it("reads an .lrc file with names, repeats and silences", () => {
@@ -46,6 +46,34 @@ describe("reading words", () => {
     expect(readWords("WEBVTT\n\n01:00:01.000 --> 01:00:02.000\n<b>Salt</b> &amp; pepper&nbsp;&lt;3 &amp;lt;\n").lines).toEqual([{ text: "Salt & pepper <3 &lt;", at: 3601, end: 3602 }]);
   });
 
+  it("does not mind how the lines of a file end", () => {
+    const lrc = "[00:01.00]One\n[00:02.50]Two\n";
+    const srt = "1\n00:00:01,000 --> 00:00:02,000\nOne\n\n2\n00:00:02,500 --> 00:00:04,000\nTwo\n";
+    const plain = "One\nTwo\n";
+    for (const end of ["\n", "\r\n", "\r"]) {
+      expect(readWords(lrc.replaceAll("\n", end)).lines, JSON.stringify(end)).toEqual([{ text: "One", at: 1 }, { text: "Two", at: 2.5 }]);
+      expect(readWords(srt.replaceAll("\n", end)).lines, JSON.stringify(end)).toEqual([{ text: "One", at: 1, end: 2 }, { text: "Two", at: 2.5, end: 4 }]);
+      expect(readWords(plain.replaceAll("\n", end)).lines, JSON.stringify(end)).toEqual([{ text: "One", at: null }, { text: "Two", at: null }]);
+    }
+  });
+
+  it("finds the captions of an .srt file that is not quite right", () => {
+    const right = [
+      { text: "One, in two rows", at: 1, end: 2 },
+      { text: "Two", at: 2.5, end: 4 },
+      { text: "3 is a number", at: 3661.25, end: 3662 },
+    ];
+    const cues = ["1\n00:00:01,000 --> 00:00:02,000\nOne, in\ntwo rows\n", "2\n00:00:02.500 --> 00:00:04.000\nTwo\n", "3\n01:01:01,250-->01:01:02,000\n3 is a number\n"];
+    expect(readWords(cues.join("\n")).lines).toEqual(right);
+    // Spaces in the empty lines, no empty lines at all, or more of them than needed.
+    for (const between of ["  \t\n", "", "\n\n\n"]) expect(readWords(cues.join(between)).lines, JSON.stringify(between)).toEqual(right);
+    expect(readWords("WEBVTT\n\n00:01.000 --> 00:02.000\nSoft<br>rain\n\nNOTE not a word of it\n\n00:03.000 --> 00:04.000\nLoud\n").lines.map((line) => line.text)).toEqual(["Soft rain", "Loud"]);
+  });
+
+  it("takes an arrow in a song for an arrow", () => {
+    expect(readWords("Left --> right\nUp and down\n").lines).toEqual([{ text: "Left --> right", at: null }, { text: "Up and down", at: null }]);
+  });
+
   it("takes plain text and leaves out what nobody sings", () => {
     expect(readWords("[Chorus]\n  Hello   there \n\n(softly) again\n").lines).toEqual([
       { text: "Hello there", at: null },
@@ -63,6 +91,15 @@ describe("reading words", () => {
     expect(decodeText(bytes(0x47, 0x72, 0xfc, 0xdf, 0x65), "de")).toBe("Grüße");
     expect(decodeText(bytes(0xff, 0xfe, 0x41, 0x00), "en")).toBe("A");
     expect(decodeText(bytes(0xd2, 0xb9, 0xbf, 0xd5), "zh")).toBe("夜空");
+    // UTF-16 in both orders, without the mark that says so.
+    const text = "[00:01.00]夜空 Ночь\r\n";
+    const pairs = [...text].map((sign) => sign.charCodeAt(0)).map((code) => [code & 255, code >> 8]);
+    const [little, big] = [pairs.flat(), pairs.flatMap(([low, high]) => [high, low])];
+    for (const list of [little, big, [0xff, 0xfe, ...little], [0xfe, 0xff, ...big]]) expect(decodeFile(bytes(...list), "en")).toBe(text);
+    // In a song file a zero ends a text or lies between two of them. That is no UTF-16, and neither is one zero too many.
+    expect(decodeText(bytes(0x4f, 0x6e, 0x65, 0, 0x54, 0x77, 0x6f, 0), "en")).toBe("One\0Two\0");
+    expect(decodeFile(bytes(0x4f, 0x6e, 0x65, 0), "en")).toBe("One\0");
+    expect(decodeFile(bytes(0x47, 0x72, 0xfc, 0xdf, 0x65), "de")).toBe("Grüße");
   });
 });
 

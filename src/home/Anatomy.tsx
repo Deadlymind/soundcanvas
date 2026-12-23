@@ -3,7 +3,7 @@ import { Pause, Play } from "lucide-react";
 import { type PointerEvent, useEffect, useRef } from "react";
 import { t } from "@/i18n";
 import { cellPace, pace, tones } from "@/sound/analyse";
-import { beatBefore } from "@/sound/beat";
+import { beatBefore, tempoAt } from "@/sound/beat";
 import { noteName } from "@/sound/ear";
 import { player } from "@/sound/player";
 import { mix, palettes } from "@/show/colour";
@@ -141,7 +141,7 @@ export function Anatomy() {
       if (!places) return;
       const { beats } = heardNow().analysis;
       const { index } = beatBefore(beats, at);
-      places[2].value = beats.tempo ? t("{count} of {total}, {tempo} a minute", { count: index + 1, total: beats.times.length, tempo: Math.round(beats.tempo) }) : t("No steady beat");
+      places[2].value = beats.tempo ? t("{count} of {total}, {tempo} a minute", { count: index + 1, total: beats.times.length, tempo: Math.round(tempoAt(beats, Math.max(0, index))) }) : t("No steady beat");
       // Loudness and tone need the sound itself. Until it is there, nothing stands in their place.
       if (!song) return;
       last = at;
