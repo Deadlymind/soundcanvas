@@ -697,6 +697,11 @@
   letter-spacing: calc(-0.03em * var(--tight));
   transition: background-color 0.15s;
 }
+/* "Düzenleyiciyi" is one long word on a narrow door. */
+html[lang="tr"] .house-door {
+  padding-inline: 14px;
+  font-size: 21.5px;
+}
 .house-door::after {
   content: "";
   position: absolute;
