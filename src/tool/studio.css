@@ -152,6 +152,7 @@ html.dark .cut-studio {
 }
 .cut-studio .cut-error button {
   min-height: 40px;
+  flex-shrink: 0;
   text-decoration: underline;
   text-underline-offset: 3px;
 }

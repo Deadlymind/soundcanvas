@@ -326,6 +326,13 @@
     display: none;
   }
 }
+/* In Russian and Ukrainian the words of the header need the room beside the button for the other design a little earlier. */
+@media (max-width: 1370px) {
+  :lang(ru) .site-guide span,
+  :lang(uk) .site-guide span {
+    display: none;
+  }
+}
 @media (max-width: 950px) {
   .site-nav {
     display: none;
