@@ -750,3 +750,11 @@ html[lang="tr"] .house-door {
     margin-top: 12px;
   }
 }
+
+/* On the smallest phones the name of the show leaves room for the moon beside it. */
+@media (max-width: 345px) {
+  .stage[data-on] .stage-name {
+    min-width: 6.8em;
+    font-size: 17px;
+  }
+}
