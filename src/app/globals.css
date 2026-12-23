@@ -340,7 +340,8 @@ input[type="range"]:disabled {
   gap: 11px;
   margin-inline-end: clamp(12px, 2.4vw, 36px);
   font: 700 17px/1 var(--show);
-  letter-spacing: calc(-0.03em * var(--tight));
+  /* The same Latin letters in every language. Wider apart, they have no room on a phone. */
+  letter-spacing: -0.03em;
   text-decoration: none;
 }
 .brand img {
