@@ -10,6 +10,13 @@
     margin-inline-start: auto;
   }
 }
+@media (max-width: 1020px) and (min-width: 700px) {
+  .bar-saved[data-refused] {
+    max-width: 19ch;
+    line-height: 1.2;
+    white-space: normal;
+  }
+}
 /* A tablet on its side: between both columns the row below the stage has no room for everything. */
 @media (max-width: 1200px) and (min-width: 1021px) {
   .transport-volume input {

@@ -55,6 +55,23 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* Songs have long names. The name gives way then, and not the words on the buttons beside it. On phones see small.css. */
+@media (min-width: 700px) {
+  .bar .button,
+  .bar-song .textbutton {
+    flex: none;
+  }
+  .bar-song {
+    flex: 1 1 0;
+    container: song / inline-size;
+  }
+}
+/* With hardly any room left, the name counts for more than the way back to the sample. */
+@container song (max-width: 300px) {
+  .bar-song .textbutton {
+    display: none;
+  }
+}
 .bar-saved {
   margin-inline-start: auto;
   color: #aab4de;

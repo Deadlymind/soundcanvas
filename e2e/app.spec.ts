@@ -668,6 +668,40 @@ test.describe("the editor", () => {
     await expect(page.locator(".k-toast")).toHaveCount(0);
   });
 
+  test("keeps the words on its buttons whole beside a song with a long name", async ({ page }) => {
+    await page.setViewportSize(sizes.desktop);
+    await openEditor(page);
+    await page.waitForTimeout(1200);
+    const name = "A rather long name of a song from the summer of last year (final mix 3).wav";
+    await drop(page, [{ ...wav(2), name }]);
+    await expect(page.locator(".bar-song")).toContainText(name, making);
+    for (const lang of ["en", "de", "ru"]) {
+      if (lang !== "en") {
+        await page.waitForTimeout(1500);
+        await page.goto(`/editor/?lang=${lang}`);
+        await expect(page.locator(".bar-song")).toContainText(name, making);
+      }
+      for (const width of [700, 820, 1024, 1280, 1440]) {
+        await page.setViewportSize({ width, height: 900 });
+        await settle(page, 150);
+        const rows = await page.locator(".bar .button:visible").evaluateAll((buttons) =>
+          buttons.map((one) => {
+            const words = document.createRange();
+            words.selectNodeContents(one.querySelector("span") ?? one);
+            const tops = [...words.getClientRects()].filter((box) => box.width > 1 && box.height > 8).map((box) => Math.round(box.top / 9));
+            return `${one.textContent}: ${new Set(tops).size}`;
+          }),
+        );
+        expect(rows.filter((row) => !row.endsWith(": 1")), `${lang} ${width}`).toEqual([]);
+        expect(rows).toHaveLength(2);
+        expect((await page.locator(".bar-song > span").boundingBox())?.width, `${lang} ${width}`).toBeGreaterThan(90);
+        expect(await overflow(page), `${lang} ${width}`).toEqual([]);
+      }
+      await page.setViewportSize(sizes.tablet);
+      await shoot(page, `editor-long-name-${lang}`);
+    }
+  });
+
   test("says on a phone, too, that this browser keeps nothing", async ({ browser }) => {
     const context = await browser.newContext({ viewport: sizes.phone, hasTouch: true, isMobile: true, locale: "en-US" });
     const page = await context.newPage();
