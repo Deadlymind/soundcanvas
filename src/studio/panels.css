@@ -35,7 +35,7 @@
 .tabs button > span {
   max-width: 100%;
   overflow-wrap: anywhere;
-  hyphens: auto;
+  hyphens: manual;
 }
 @media (hover: hover) {
   .tabs button:hover {
