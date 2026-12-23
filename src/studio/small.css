@@ -403,3 +403,18 @@
     display: none;
   }
 }
+/* In other languages the words on both buttons are longer. Those of the second one may take two lines, so it gives way first. */
+@media (max-width: 420px) {
+  html:not([lang="en"]) .bar .bar-export {
+    flex: 0 9 auto;
+    min-width: min-content;
+    padding-inline: 12px;
+  }
+}
+@media (max-width: 339px) {
+  /* Here the words of the first one never fit: the folder alone, without an empty button around it. */
+  html:is([lang="fr"], [lang="es"], [lang="de"], [lang="pt"], [lang="nl"], [lang="pl"], [lang="ru"], [lang="uk"], [lang="bn"], [lang="ur"]) .bar .bar-open {
+    flex: none;
+    width: 44px;
+  }
+}
