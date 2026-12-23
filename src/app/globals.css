@@ -477,6 +477,21 @@ header.top .top-sheet a {
     font-size: 16px;
   }
 }
+/* Outside English the names of the pages take more room than a tablet has beside the tools. There they stand in the menu, as on a phone. */
+@media (min-width: 761px) and (max-width: 940px) {
+  html:not([lang="en"]) .top-pages {
+    display: none;
+  }
+  html:not([lang="en"]) .top-menu {
+    display: inline-grid;
+  }
+}
+/* The menu only has the button for the other design where the header has no room for it. */
+@media (min-width: 761px) {
+  header.top .top-sheet .ld-design-row {
+    display: none;
+  }
+}
 @media (max-width: 760px) {
   :root {
     --top: 56px;

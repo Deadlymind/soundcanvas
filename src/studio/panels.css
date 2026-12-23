@@ -359,7 +359,7 @@
   grid-template-columns: 44px minmax(0, 1fr);
   align-content: end;
   align-items: end;
-  column-gap: 10px;
+  column-gap: 8px;
 }
 .colour input[type="color"] {
   grid-row: 1 / 3;
@@ -395,6 +395,20 @@
   padding: 0 6px;
   font-size: 15px;
   font-variant-numeric: tabular-nums;
+}
+/* The smallest phones: beside its colour a long name would be torn in two. Above it there is room. */
+@media (max-width: 359px) {
+  .colour label {
+    grid-column: 1 / -1;
+    grid-row: 1;
+    margin-bottom: 4px;
+  }
+  .colour input[type="color"] {
+    grid-row: 2;
+  }
+  .colour input[type="text"] {
+    align-self: center;
+  }
 }
 
 .looks {
