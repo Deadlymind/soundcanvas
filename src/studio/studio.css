@@ -89,6 +89,10 @@
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
+/* Only phones show the number alone, see small.css. */
+.bar-part {
+  display: none;
+}
 .bar-export:disabled {
   background: #29336c;
   color: #aab4de;

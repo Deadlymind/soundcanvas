@@ -157,7 +157,16 @@ function Bar({ choose, openExport }: { choose: () => void; openExport: () => voi
         </button>
       </div>
       <button type="button" className="button bar-export" onClick={openExport} disabled={Boolean(tapping)} title={tapping ? t("First finish the tapping") : undefined}>
-        {work.state === "working" ? t("Making the video, {count}%", { count: Math.round(work.part * 100) }) : t("Export video")}
+        {work.state === "working" ? (
+          <>
+            <span className="bar-making">{t("Making the video, {count}%", { count: Math.round(work.part * 100) })}</span>
+            <span className="bar-part" style={{ "--part": `${Math.round(work.part * 100)}%` } as React.CSSProperties} aria-hidden="true">
+              {Math.round(work.part * 100)}%
+            </span>
+          </>
+        ) : (
+          t("Export video")
+        )}
       </button>
     </div>
   );

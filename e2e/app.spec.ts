@@ -576,6 +576,13 @@ test.describe("the editor", () => {
     // One more visit does not change that.
     await page.reload();
     await expect(note).toBeVisible();
+    // The smallest phone shows both ways out, too.
+    await page.setViewportSize({ width: 320, height: 568 });
+    await settle(page);
+    expect(await note.evaluate((box) => box.scrollHeight - box.clientHeight)).toBeLessThanOrEqual(0);
+    for (const way of ["Open the song", "Use the sample song"]) await expect(button(note, way)).toBeInViewport({ ratio: 1 });
+    await shoot(page, "editor-song-gone-320");
+    await page.setViewportSize(sizes.desktop);
     await choose(page, () => button(note, "Open the song").click(), { ...wav(12), name: "kettle (2).wav" });
     await expect(button(page, "Play")).toBeEnabled(making);
     await expect(note).toHaveCount(0);
@@ -1104,6 +1111,14 @@ test.describe("the editor", () => {
         await expect(sheet).toHaveCount(0);
         await expect(button(page, /^Making the video, \d+%$/)).toBeVisible();
         await shoot(page, "editor-making");
+        // A small phone has no room for those words beside both arrows. It shows the number and a moon that gets full.
+        await page.setViewportSize({ width: 320, height: 640 });
+        await expect(page.locator(".bar-part")).toBeVisible();
+        await expect(button(page, "Undo")).toBeVisible();
+        await expect(button(page, /^Making the video, \d+%$/)).toBeVisible();
+        expect(await overflow(page)).toEqual([]);
+        await shoot(page, "editor-making-320");
+        await page.setViewportSize(sizes.desktop);
       },
       150_000,
     );

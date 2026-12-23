@@ -69,6 +69,13 @@ export function bufferOf({ rate: sampleRate, length, left, right }: Sound): Audi
   return buffer;
 }
 
+/** A title of at most 80 letters. A longer one ends after a whole word where it has words, and never with half a sign. */
+export function short(title: string, most = 80): string {
+  if (title.length <= most) return title;
+  const end = title.lastIndexOf(" ", most);
+  return title.slice(0, end > most / 2 ? end : most).replace(/[\ud800-\udbff]$|[\s\-–—,;:&([]+$/, "");
+}
+
 /** The title and the artist, as far as the name of a file gives them away: "01 - Artist - Title.mp3". */
 export function namesFrom(fileName: string): { title: string; artist: string } {
   const plain = fileName
@@ -78,5 +85,5 @@ export function namesFrom(fileName: string): { title: string; artist: string } {
     .replace(/^\s*\d{1,3}\s*[-.)]\s+/, "")
     .trim();
   const parts = plain.split(/\s+[-–]\s+/);
-  return parts.length > 1 ? { artist: parts[0].slice(0, 80), title: parts.slice(1).join(" - ").slice(0, 80) } : { artist: "", title: plain.slice(0, 80) };
+  return parts.length > 1 ? { artist: short(parts[0]), title: short(parts.slice(1).join(" - ")) } : { artist: "", title: short(plain) };
 }

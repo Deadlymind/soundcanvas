@@ -136,6 +136,30 @@
   .bar-steps:has(button:enabled) + .bar-export {
     margin-inline-start: 0;
   }
+  /* The words about the work have no room beside both arrows. A moon gets full instead, and only screen readers hear the words. */
+  .bar-making {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .bar-part {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .bar-part::before {
+    content: "";
+    width: 18px;
+    height: 18px;
+    border: 2px solid;
+    border-radius: 50%;
+    background: linear-gradient(to right, currentColor var(--part), transparent var(--part));
+  }
+  [dir="rtl"] .bar-part::before {
+    transform: scaleX(-1);
+  }
 
   .transport {
     padding-block: 5px;
@@ -254,6 +278,25 @@
     top: 56px;
     padding-inline: 12px;
     background: var(--deep);
+  }
+  /* A song that is gone: the note is as high as it has to be, so that its buttons can be seen, and goes up with the page. */
+  .studio:not([data-tapping]) .hall-top:has(.view-missing) {
+    position: static;
+  }
+  .view:has(.view-missing) {
+    container-type: normal;
+    place-items: stretch;
+    height: auto;
+    min-height: min((100vw - 24px) / var(--ratio), 34svh);
+  }
+  .view:has(.view-missing) .view-frame {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    visibility: hidden;
+  }
+  .view-missing {
+    position: relative;
   }
   .studio:not([data-tapping]) .time {
     flex: none;

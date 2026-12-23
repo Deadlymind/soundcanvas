@@ -2,6 +2,7 @@
 // its cover. It reads the ID3 tags of MP3 and WAV, the boxes of M4A, and the
 // comments of FLAC and Ogg. Whatever is broken in there is left out.
 import { decodeText } from "../show/words-file";
+import { short } from "./song-file";
 
 export type Tags = { title?: string; artist?: string; words?: string; cover?: Blob };
 type Bytes = Uint8Array<ArrayBuffer>;
@@ -17,7 +18,7 @@ function number(data: Bytes, at: number, length = 4): number {
   return value;
 }
 const backwards = (data: Bytes, at: number): number => number(Uint8Array.from(data.subarray(at, at + 4)).reverse(), 0);
-const line = (text = ""): string | undefined => text.replace(/\s+/g, " ").trim().slice(0, 80) || undefined;
+const line = (text = ""): string | undefined => short(text.replace(/\s+/g, " ").trim()) || undefined;
 const rows = (text = ""): string | undefined => text.replace(/\r\n?/g, "\n").trim() || undefined;
 /** What the first does not know, the second may. */
 const both = (first: Tags, second: Tags): Tags => ({ title: first.title ?? second.title, artist: first.artist ?? second.artist, words: first.words ?? second.words, cover: first.cover ?? second.cover });

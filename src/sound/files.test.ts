@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { namesFrom } from "./song-file";
+import { namesFrom, short } from "./song-file";
 import { wavOf } from "./wav";
 
 describe("names from a file", () => {
@@ -9,6 +9,18 @@ describe("names from a file", () => {
     expect(namesFrom("Trio – Night – Live.flac")).toEqual({ artist: "Trio", title: "Night - Live" });
     expect(namesFrom("99 red things.m4a")).toEqual({ artist: "", title: "99 red things" });
     expect(namesFrom("")).toEqual({ artist: "", title: "" });
+  });
+  it("ends a long title after a whole word, and never with half a sign", () => {
+    const long = "kettle_at_three_o_clock_in_the_morning_2026_final_master_v3_24bit_48khz_streaming";
+    expect(namesFrom(`${long}.wav`).title).toBe("kettle at three o clock in the morning 2026 final master v3 24bit 48khz");
+    expect(namesFrom(`The Kettles - ${long}, and more.wav`)).toEqual({ artist: "The Kettles", title: "kettle at three o clock in the morning 2026 final master v3 24bit 48khz" });
+    // What fits exactly stays whole, and so does a word that ends right at the edge.
+    expect(short("kettle on", 9)).toBe("kettle on");
+    expect(short("kettle on the hob", 9)).toBe("kettle on");
+    expect(short("kettle on - the hob", 11)).toBe("kettle on");
+    // Without spaces it is cut where the room ends, but not through a sign that is stored as two.
+    expect(short("朝三時のやかんの歌", 4)).toBe("朝三時の");
+    expect(short("🫖🫖🫖🫖", 5)).toBe("🫖🫖");
   });
 });
 

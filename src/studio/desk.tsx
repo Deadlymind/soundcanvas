@@ -9,6 +9,7 @@ import { type Heard, type Song, sample, sampleId, sampleIfReady, songFrom, takeO
 import { Issue } from "@/sound/issue";
 import { player } from "@/sound/player";
 import { songSeconds } from "@/sound/score";
+import { short } from "@/sound/song-file";
 import { blurred } from "@/show/backdrop";
 import type { Glow } from "@/show/flash";
 import { type Look, looksFrom, type StyleName, styleNames } from "@/show/look";
@@ -446,8 +447,8 @@ export function useDeskState(): Desk {
         set((project) => ({
           ...project,
           lines: sheet.lines,
-          ...(sheet.title && project.title === undefined && project.song.id !== sampleId ? { title: sheet.title.slice(0, 80) } : {}),
-          ...(sheet.artist && project.artist === undefined && project.song.id !== sampleId ? { artist: sheet.artist.slice(0, 80) } : {}),
+          ...(sheet.title && project.title === undefined && project.song.id !== sampleId ? { title: short(sheet.title) } : {}),
+          ...(sheet.artist && project.artist === undefined && project.song.id !== sampleId ? { artist: short(sheet.artist) } : {}),
         }));
         setPanel("words");
         toast.success(plural(sheet.lines.length, "Opened {count} line", "Opened {count} lines"), timed ? { id: "opened" } : { id: "opened", description: t("They have no times yet. Tap along to set them.") });
