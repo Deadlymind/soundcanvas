@@ -48,7 +48,8 @@
 [data-whole-room] {
   max-width: var(--whole-room) !important;
 }
-[data-whole-line] {
+/* Three times, because an app may have an important line height of its own for Arabic or Hindi. */
+:root [data-whole-line][data-whole-line][data-whole-line] {
   line-height: var(--whole-line) !important;
 }
 html[data-whole] :is(h1, h2, h3, h4, h1 *, h2 *, h3 *, h4 *) {

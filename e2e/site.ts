@@ -210,6 +210,72 @@ export async function torn(page: Page): Promise<string[]> {
 }
 
 /**
+ * Text that is cut in the middle: by the edge of the window, or by a box that hides what sticks out of it.
+ * What is meant to be cut is cut in English, too: whoever asks compares the marks.
+ */
+export async function cut(page: Page): Promise<{ mark: string; what: string }[]> {
+  return page.evaluate(() => {
+    const found: { mark: string; what: string }[] = [];
+    const room = document.documentElement.clientWidth;
+    const looks = new Map<Element, { x: string; y: string; dots: boolean; fixed: boolean; inline: boolean }>();
+    const lookOf = (element: Element) => {
+      let look = looks.get(element);
+      if (!look) {
+        const css = getComputedStyle(element);
+        look = { x: css.overflowX, y: css.overflowY, dots: css.textOverflow === "ellipsis" || css.webkitLineClamp !== "none", fixed: css.position === "fixed", inline: css.display === "inline" };
+        looks.set(element, look);
+      }
+      return look;
+    };
+    const moves = (value: string) => value === "auto" || value === "scroll";
+    const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let text = walk.nextNode() as Text | null; text; text = walk.nextNode() as Text | null) {
+      const holder = text.parentElement;
+      if (!holder || !text.data.trim() || holder.closest("script, style, noscript, textarea, select, canvas, .ld-lang")) continue;
+      if (!holder.checkVisibility({ opacityProperty: true, visibilityProperty: true } as CheckVisibilityOptions)) continue;
+      const range = document.createRange();
+      range.selectNodeContents(text);
+      const lines = [...range.getClientRects()].filter((line) => line.width > 3 && line.height > 3);
+      if (!lines.length) continue;
+      // Every box above it that hides what sticks out, up to one that scrolls.
+      let [left, right, top, bottom] = [Number.NEGATIVE_INFINITY, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY, Number.POSITIVE_INFINITY];
+      let across = true;
+      let down = true;
+      let dots = false;
+      for (let box: Element | null = holder; box && box !== document.documentElement && box !== document.body; box = box.parentElement) {
+        const look = lookOf(box);
+        dots ||= look.dots;
+        if (!look.inline) {
+          const edge = box.getBoundingClientRect();
+          if (moves(look.x)) across = false;
+          else if (across && look.x !== "visible") [left, right] = [Math.max(left, edge.left), Math.min(right, edge.right)];
+          if (moves(look.y)) down = false;
+          else if (down && look.y !== "visible") [top, bottom] = [Math.max(top, edge.top), Math.min(bottom, edge.bottom)];
+        }
+        if (look.fixed) break;
+      }
+      if (dots) continue;
+      if (across) [left, right] = [Math.max(left, 0), Math.min(right, room)];
+      for (const line of lines) {
+        // Only what is partly there. What is out of sight altogether waits there on purpose.
+        if (Math.min(line.right, right) - Math.max(line.left, left) <= 3 || Math.min(line.bottom, bottom) - Math.max(line.top, top) <= 3) continue;
+        const beside = Math.max(line.right - right, left - line.left);
+        // The box of a line is higher than its letters.
+        const below = Math.max(line.bottom - bottom, top - line.top) - line.height * 0.24;
+        if (beside <= 3 && below <= 3) continue;
+        const names: string[] = [];
+        for (let up: Element | null = holder; up && up !== document.body && names.length < 4; up = up.parentElement) {
+          names.push(up.tagName.toLowerCase() + (typeof up.className === "string" && up.className.trim() ? `.${up.className.trim().split(/\s+/)[0]}` : ""));
+        }
+        found.push({ mark: names.join(" < "), what: `“${text.data.trim().slice(0, 40)}” is cut, ${beside > 3 ? `${Math.round(beside)} px of its width` : `${Math.round(below)} px of its height`} (${names[0]})` });
+        break;
+      }
+    }
+    return found;
+  });
+}
+
+/**
  * Lines of a large headline that run into each other: the tail of a g and the dots of an ü in the line below it.
  * English has few letters that reach so far, so a tight headline looks right there.
  */
