@@ -3,7 +3,7 @@ import type { Analysis } from "../sound/analyse";
 import { type Beats, beatBefore, firstOf } from "../sound/beat";
 import type { Ear } from "../sound/ear";
 import { clear, inkOn } from "./colour";
-import { flashesOf, type Glow } from "./flash";
+import { early, flashesOf, type Glow } from "./flash";
 import { type Area, type Canvas, clamp, type Frame } from "./frame";
 import type { Look, StyleName } from "./look";
 import { credits, type Overlay, singAlong } from "./overlay";
@@ -67,7 +67,7 @@ export function drawShow(c: Canvas, w: number, h: number, scene: Scene, t: numbe
   const cy = h * (scene.middle?.y ?? (wordsBelow ? 0.42 : titleBelow ? 0.46 : 0.5));
   c.save();
   if (zooms) {
-    const { since, force } = beatBefore(beats, t, every, firstOf(beats, every));
+    const { since, force } = beatBefore(beats, t + early, every, firstOf(beats, every));
     const scale = 1 + (strength / 100) * 0.11 * force * Math.exp(-since / 0.13);
     c.translate(cx, cy);
     c.scale(scale, scale);
@@ -117,8 +117,7 @@ export function drawShow(c: Canvas, w: number, h: number, scene: Scene, t: numbe
   c.restore();
 
   if (flashes) {
-    // A millionth of a second late is on time. Otherwise rounding would push single flashes one picture further.
-    const { since, force } = beatBefore(flashesOf(beats, every, scene.clip), t + 1e-6);
+    const { since, force } = beatBefore(flashesOf(beats, every, scene.clip), t + early);
     const wanted = (strength / 100) * 0.62 * force * Math.exp(-since / 0.1);
     const bright = scene.glow ? scene.glow(wanted, t) : wanted;
     if (bright > 0.01) {

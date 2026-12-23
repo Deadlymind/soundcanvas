@@ -237,6 +237,25 @@ describe("safety and fades", () => {
     }
   });
 
+  it("stays at the beats of a song with 120 of them a minute, where every flash is as close to the last as it may be", () => {
+    const beatsAt = (times: number[]): Beats => ({ tempo: 120, times: Float32Array.from(times), force: new Float32Array(times.length).fill(1) });
+    // Worked out by hand: a beat that is 10 ms late shares them with the three after it, instead of making all of them late.
+    const { times } = flashesOf(beatsAt([1, 1.5, 2.01, 2.5, 3, 3.5]), 1, everything);
+    expect(times).toHaveLength(6);
+    for (const [i, at] of [1, 1.5, 2.0025, 2.5025, 3.0025, 3.5025].entries()) expect(times[i]).toBeCloseTo(at, 5);
+    // One beat was heard a thousandth of a second late: every other flash still falls on the picture of its beat.
+    const heard = Array.from({ length: 80 }, (_, i) => i / 2 + (i === 8 ? 0.00125 : 0));
+    const pictures = Array.from({ length: 30 * 36 }, (_, i) => lit(beatsAt(heard), i / 30, { start: 0, end: 36 }));
+    expect(flashesIn(pictures)).toEqual(Array.from({ length: 72 }, (_, i) => i * 15));
+    // Hands that are up to 12 ms early or late: the light is not later than the sound on the whole.
+    const played = beatsAt(Array.from({ length: 240 }, (_, i) => 0.3 + i / 2 + 0.024 * (chance() - 0.5)));
+    const flashes = flashesOf(played, 1, everything);
+    const off = [...flashes.beats].map((beat, i) => (flashes.times[i] - played.times[beat]) * 1000);
+    expect(off.length).toBeGreaterThan(230);
+    expect(Math.abs(off.reduce((sum, one) => sum + one, 0) / off.length)).toBeLessThan(2);
+    expect(Math.max(...off.map(Math.abs))).toBeLessThan(24);
+  });
+
   it("keeps to it under a hand that drags the song along", () => {
     const beats = steady(120);
     let now = 0;

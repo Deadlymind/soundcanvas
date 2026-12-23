@@ -8,6 +8,11 @@ import { type Beats, firstOf } from "../sound/beat";
 export const apart = 0.5;
 /** A flash may come this much after its beat to keep that distance. Later it would look wrong, so it stays away. */
 const late = 0.04;
+/**
+ * A picture already shows a beat that comes this much after it. In a song of 120 beats a minute every beat falls on
+ * a picture of the video, and a beat that was heard a thousandth of a second late would only be seen in the next one.
+ */
+export const early = 0.003;
 
 export type Flashes = {
   times: readonly number[];
@@ -17,10 +22,33 @@ export type Flashes = {
 };
 type Clip = { start: number; end: number };
 
+/**
+ * Puts flashes at their beats, but none closer than `apart` to the one before. Where several in a row
+ * are as close as they may be, they stand in the middle: if each only waited for the last one, a single
+ * late beat would make every flash after it late. `from` is the first of them that lies in the clip.
+ */
+function spread(wanted: readonly number[], from: number, start: number): number[] {
+  // Counted in steps of `apart`, what is left of a time may stay the same or grow from one flash to the next.
+  const groups: { sum: number; count: number }[] = [];
+  for (const [i, time] of wanted.entries()) {
+    let group = { sum: time - i * apart, count: 1 };
+    for (let last = groups.at(-1); last && last.sum / last.count >= group.sum / group.count; last = groups.at(-1)) {
+      group = { sum: last.sum + group.sum, count: last.count + group.count };
+      groups.pop();
+    }
+    groups.push(group);
+  }
+  // The first flash of the clip may not slip out of it.
+  const least = start - from * apart;
+  return groups.flatMap(({ sum, count }) => Array.from<number>({ length: count }).fill(sum / count)).map((rest, i) => (i >= from ? Math.max(rest, least) : rest) + i * apart);
+}
+
 function choose(beats: Beats, every: number, { start, end }: Clip): Flashes {
   const { times, force } = beats;
-  const list: { at: number; force: number; beat: number }[] = [];
+  const chosen: { beat: number; time: number }[] = [];
   const first = firstOf(beats, every);
+  let last = Number.NEGATIVE_INFINITY;
+  let before = 0;
   for (let beat = first; beat < times.length; beat += 1) {
     // Where the beats are too close, every second one flashes, or every fourth: evenly, and not just when the time is up.
     const from = Math.max(0, beat - 8);
@@ -29,20 +57,22 @@ function choose(beats: Beats, every: number, { start, end }: Clip): Flashes {
     let step = every;
     while (gap > 0.01 && gap * step < apart - 0.0015) step *= 2;
     if ((beat - first) % step) continue;
-    let at = times[beat];
     // A clip that was cut on a beat is a few thousandths of a second off.
-    if (at < start && at > start - late) at = start;
-    const next = list.length ? list[list.length - 1].at + apart : at;
-    if (next - at > late) continue;
-    at = Math.max(at, next);
+    const time = times[beat] < start && times[beat] > start - late ? start : times[beat];
+    if (last + apart - time > late) continue;
+    const at = Math.max(time, last + apart);
     // The clip begins in the dark: the end of a flash before it would be one more where it repeats.
     if (at < start && at > start - apart) continue;
-    list.push({ at, force: force[beat], beat });
+    if (at < start) before += 1;
+    chosen.push({ beat, time });
+    last = at;
   }
+  const places = spread(chosen.map(({ time }) => time), before, start);
+  const list = chosen.map(({ beat }, i) => ({ at: places[i], force: force[beat], beat }));
   // From the last flash of the clip to its end, and on to the first one.
   const inside = list.filter(({ at }) => at >= start && at < end);
   const gone = new Set<number>();
-  for (let last = inside.length - 1; last >= 0 && end - inside[last].at + inside[0].at - start < apart - 0.001; last -= 1) gone.add(inside[last].beat);
+  for (let i = inside.length - 1; i >= 0 && end - inside[i].at + inside[0].at - start < apart - 0.001; i -= 1) gone.add(inside[i].beat);
   const left = list.filter(({ beat }) => !gone.has(beat));
   return { times: left.map(({ at }) => at), force: left.map((one) => one.force), beats: new Set(left.map(({ beat }) => beat)) };
 }
