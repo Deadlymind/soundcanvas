@@ -189,10 +189,10 @@ test("keeps its words in one piece in every language", async ({ page }) => {
       await calm(page);
       // Two columns that share the line on a wider phone tear words that a single column on a small one keeps whole.
       // On wider pages only the large headlines are looked at.
-      for (const width of [1440, 1024, 768, 412, 390, 360, 320]) {
+      for (const width of [1440, 1280, 1024, 768, 412, 390, 360, 320]) {
         await page.setViewportSize({ width, height: width > 520 ? 900 : 800 });
         await page.waitForTimeout(90);
-        const at = [1440, 390, 320].includes(width) ? `${width} ${route}` : "";
+        const at = `${width} ${route}`;
         // A drawing that has not yet taken its new size is no fault: what is found has to stay.
         if (!(await look(lang, at)).length) continue;
         await page.waitForTimeout(450);

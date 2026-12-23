@@ -263,6 +263,7 @@
   }
   .stage-words {
     width: auto;
+    min-width: 0;
     margin-inline: var(--side);
     padding: calc(var(--top) + 24px) 0 calc(var(--rail) + var(--town) + var(--moon) * 0.66 + 14px);
   }

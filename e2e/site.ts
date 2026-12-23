@@ -215,54 +215,64 @@ export async function torn(page: Page): Promise<string[]> {
  */
 export async function cut(page: Page): Promise<{ mark: string; what: string }[]> {
   return page.evaluate(() => {
+    type Clip = { left: number; right: number; top: number; bottom: number; across: boolean; dots: boolean };
     const found: { mark: string; what: string }[] = [];
     const room = document.documentElement.clientWidth;
-    const looks = new Map<Element, { x: string; y: string; dots: boolean; fixed: boolean; inline: boolean }>();
-    const lookOf = (element: Element) => {
-      let look = looks.get(element);
-      if (!look) {
-        const css = getComputedStyle(element);
-        look = { x: css.overflowX, y: css.overflowY, dots: css.textOverflow === "ellipsis" || css.webkitLineClamp !== "none", fixed: css.position === "fixed", inline: css.display === "inline" };
-        looks.set(element, look);
-      }
-      return look;
-    };
+    const open: Clip = { left: Number.NEGATIVE_INFINITY, right: Number.POSITIVE_INFINITY, top: Number.NEGATIVE_INFINITY, bottom: Number.POSITIVE_INFINITY, across: true, dots: false };
     const moves = (value: string) => value === "auto" || value === "scroll";
+    const clips = new Map<Element, Clip>();
+    /** What every box from the page down to this one leaves to be seen. One that scrolls hides nothing for good. */
+    const clipOf = (box: Element): Clip => {
+      const known = clips.get(box);
+      if (known) return known;
+      let clip = open;
+      if (box !== document.body && box.parentElement) {
+        const css = getComputedStyle(box);
+        clip = css.position === "fixed" ? open : clipOf(box.parentElement);
+        const dots = clip.dots || css.textOverflow === "ellipsis" || css.webkitLineClamp !== "none";
+        const [x, y] = css.display === "inline" ? ["visible", "visible"] : [css.overflowX, css.overflowY];
+        if (dots !== clip.dots || x !== "visible" || y !== "visible") {
+          const edge = box.getBoundingClientRect();
+          clip = { ...clip, dots };
+          if (moves(x)) Object.assign(clip, { left: open.left, right: open.right, across: false });
+          else if (x !== "visible") Object.assign(clip, { left: Math.max(clip.left, edge.left), right: Math.min(clip.right, edge.right) });
+          if (moves(y)) Object.assign(clip, { top: open.top, bottom: open.bottom });
+          else if (y !== "visible") Object.assign(clip, { top: Math.max(clip.top, edge.top), bottom: Math.min(clip.bottom, edge.bottom) });
+        }
+      }
+      clips.set(box, clip);
+      return clip;
+    };
+    /** A copy for the eye, such as the mirror image of a headline: the same words stand beside it, and screen readers skip it. */
+    const copied = (holder: Element): boolean => {
+      const copy = holder.closest("[aria-hidden=true]");
+      const said = (from: Element) => (from.textContent ?? "").replace(/\s+/g, " ").trim();
+      if (!copy?.parentElement) return false;
+      return [...copy.parentElement.querySelectorAll("*")].some((one) => {
+        if (copy.contains(one) || one.closest("[aria-hidden=true]") || said(one) !== said(copy)) return false;
+        const box = one.getBoundingClientRect();
+        return box.width > 4 && box.height > 4;
+      });
+    };
     const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
     for (let text = walk.nextNode() as Text | null; text; text = walk.nextNode() as Text | null) {
       const holder = text.parentElement;
-      if (!holder || !text.data.trim() || holder.closest("script, style, noscript, textarea, select, canvas, .ld-lang")) continue;
-      if (!holder.checkVisibility({ opacityProperty: true, visibilityProperty: true } as CheckVisibilityOptions)) continue;
+      // A drawing that is hidden from screen readers is decoration, such as a sheet of paper that lies half outside.
+      if (!holder || !text.data.trim() || holder.closest("script, style, noscript, textarea, select, canvas, .ld-lang, svg[aria-hidden=true]")) continue;
+      const clip = clipOf(holder);
+      if (clip.dots) continue;
+      const left = clip.across ? Math.max(clip.left, 0) : clip.left;
+      const right = clip.across ? Math.min(clip.right, room) : clip.right;
       const range = document.createRange();
       range.selectNodeContents(text);
-      const lines = [...range.getClientRects()].filter((line) => line.width > 3 && line.height > 3);
-      if (!lines.length) continue;
-      // Every box above it that hides what sticks out, up to one that scrolls.
-      let [left, right, top, bottom] = [Number.NEGATIVE_INFINITY, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY, Number.POSITIVE_INFINITY];
-      let across = true;
-      let down = true;
-      let dots = false;
-      for (let box: Element | null = holder; box && box !== document.documentElement && box !== document.body; box = box.parentElement) {
-        const look = lookOf(box);
-        dots ||= look.dots;
-        if (!look.inline) {
-          const edge = box.getBoundingClientRect();
-          if (moves(look.x)) across = false;
-          else if (across && look.x !== "visible") [left, right] = [Math.max(left, edge.left), Math.min(right, edge.right)];
-          if (moves(look.y)) down = false;
-          else if (down && look.y !== "visible") [top, bottom] = [Math.max(top, edge.top), Math.min(bottom, edge.bottom)];
-        }
-        if (look.fixed) break;
-      }
-      if (dots) continue;
-      if (across) [left, right] = [Math.max(left, 0), Math.min(right, room)];
-      for (const line of lines) {
+      for (const line of range.getClientRects()) {
         // Only what is partly there. What is out of sight altogether waits there on purpose.
-        if (Math.min(line.right, right) - Math.max(line.left, left) <= 3 || Math.min(line.bottom, bottom) - Math.max(line.top, top) <= 3) continue;
+        if (line.width <= 3 || line.height <= 3 || Math.min(line.right, right) - Math.max(line.left, left) <= 3 || Math.min(line.bottom, clip.bottom) - Math.max(line.top, clip.top) <= 3) continue;
         const beside = Math.max(line.right - right, left - line.left);
         // The box of a line is higher than its letters.
-        const below = Math.max(line.bottom - bottom, top - line.top) - line.height * 0.24;
+        const below = Math.max(line.bottom - clip.bottom, clip.top - line.top) - line.height * 0.24;
         if (beside <= 3 && below <= 3) continue;
+        if (!holder.checkVisibility({ opacityProperty: true, visibilityProperty: true } as CheckVisibilityOptions) || copied(holder)) break;
         const names: string[] = [];
         for (let up: Element | null = holder; up && up !== document.body && names.length < 4; up = up.parentElement) {
           names.push(up.tagName.toLowerCase() + (typeof up.className === "string" && up.className.trim() ? `.${up.className.trim().split(/\s+/)[0]}` : ""));

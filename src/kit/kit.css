@@ -720,4 +720,8 @@ html[data-k-scrolls]:has(.k-sheet[open]) {
   .k-waiting {
     display: none;
   }
+  /* A link for the keyboard is of no use on paper, and a fixed one would stand on every sheet. */
+  a.skip {
+    display: none !important;
+  }
 }

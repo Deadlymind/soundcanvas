@@ -11,6 +11,17 @@ const rest = 800;
 const light = 240;
 const heavy = 900;
 
+/** What stays together on a line: words, and in Japanese, which has no spaces, a word with the endings that hang on it. */
+function piecesOf(text: string, language: string): string[] {
+  if (!/^(ja|zh)/.test(language) || typeof Intl.Segmenter !== "function") return text.split(" ").map((word) => `${word} `);
+  const pieces: string[] = [];
+  for (const { segment } of new Intl.Segmenter(language, { granularity: "word" }).segment(text)) {
+    if (pieces.length && /^[\u3040-\u309f\p{P}]/u.test(segment)) pieces[pieces.length - 1] += segment;
+    else pieces.push(segment);
+  }
+  return pieces;
+}
+
 /**
  * The headline, whose letters get heavier with the bass. The weight runs
  * through the line word by word, like a push through a crowd. The lines are
@@ -20,7 +31,7 @@ export function Headline({ id }: { id: string }) {
   const locale = useLocale();
   const calm = useCalm();
   const text = t("Give your song a light show");
-  const words = text.split(" ");
+  const words = piecesOf(text, locale);
   const ref = useRef<HTMLHeadingElement>(null);
   const [breaks, setBreaks] = useState<{ text: string; at: number[] } | null>(null);
   // Fonts for these scripts come in two weights at best, and would only flicker.
@@ -85,7 +96,7 @@ export function Headline({ id }: { id: string }) {
               // The words of a sentence have no other name than their place.
               // biome-ignore lint/suspicious/noArrayIndexKey: the place is what tells two equal words apart
               <span key={i} data-word="">
-                {`${word} `}
+                {word}
               </span>
             ))}
           </span>
