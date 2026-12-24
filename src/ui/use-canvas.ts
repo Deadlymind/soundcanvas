@@ -44,8 +44,9 @@ export function useCanvas(paint: Paint, { fine = 2, steady = false, turn }: { fi
       draw();
     });
     const watch = new IntersectionObserver(
-      ([entry]) => {
-        seen = entry.isIntersecting;
+      (entries) => {
+        // While a page starts, several reports can arrive at once, and only the last one is true.
+        seen = entries[entries.length - 1].isIntersecting;
         if (seen) repaint();
       },
       { rootMargin: "120px" },
